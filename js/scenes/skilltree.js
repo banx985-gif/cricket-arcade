@@ -100,6 +100,7 @@ const CareerTreeScene = {
     h.clear();
     h.add('tree.back', s.left + 20, s.top + 16, 200, 96, () => this._back(), { size: 32, color: '#e9eef5' });
     h.add('tree.loadout', s.right - 300, s.top + 16, 280, 96, () => Scenes.go('careerloadout', { slot: this.slot, career: c, from: 'tree', back: this.from }), { size: 32, color: '#9be7ff' });
+    FirstSteps.trim(h, 'careertree');              // M21: LOADOUT opens a little later for a new player
     // the points counter (tap for where the points came from)
     const pc = h.add(() => '', s.left + 240, s.top + 16, 330, 96, () => this._openPoints(), { color: 'rgba(0,0,0,0)' });
     pc.invisible = true;
@@ -491,6 +492,9 @@ const CareerLoadoutScene = {
     b.clear();
     b.add('loadout.done', s.right - 330, s.bottom - 140, 300, 110, () => this._done(), { size: 44, color: '#9cff6a' });
     b.add('loadout.toTree', s.left + 30, s.bottom - 140, 360, 110, () => Scenes.go('careertree', { slot: this.slot, career: this.career, from: this.back === 'prematch' ? 'prematch' : 'home' }), { size: 34, color: '#ffd23f' });
+    // M22: signature moves have their own screen (one batting and one bowling move equipped)
+    b.add('loadout.toSig', cx - 260, s.bottom - 140, 520, 110, () => Scenes.go('careersig', { slot: this.slot, career: this.career, ret: { from: this.from, back: this.back } }), { size: 34, color: '#ff9de1',
+      sub: () => ((CareerSig.ensure(this.career).fresh || []).length ? T('sig.newTag') : T('sig.btnSub')) });
     // every unlocked technique as a card
     const techs = SkillTree.unlockedTechs(this.career);
     this.cards = techs.map((id, i) => {

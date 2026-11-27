@@ -40,17 +40,21 @@ const CareerHomeScene = {
     const c = this.career;
     if (!c || Scenes.current !== this) return;
     if (Story.forHome(c, () => { this._save(); this._flow(); })) return;
-    if (c.phase === 'season' && SeasonGoals.needsPick(c)) { this._save(); Scenes.go('careergoals', { slot: this.slot, career: c }); return; }
+    if (c.phase === 'season' && SeasonGoals.needsPick(c) && FirstSteps.open(Save.data, 'seasonGoals')) {     // (M21: a new player's goals open after a few matches)
+      this._save();Scenes.go('careergoals', { slot: this.slot, career: c }); return; }
     this._checkEvent();
     if (!Tutorial.done(Save.data) && Tutorial.state(Save.data).step === 'tour' && !TutorialTour.on) TutorialTour.start();
+    this._announce();
   },
+  // M21: the one-time tip for a system that has just opened (after any event panel, never on top of it).
+  _announce() { if (this.career && Scenes.current === this && !(EventPanel.isOpen() && EventPanel.career === this.career) && !TutorialTour.on) FirstSteps.announce(Save.data); },
   // A pending event (or a rival's build-up before a boss match) opens its panel.
   _checkEvent() {
     const c = this.career;
     if (!c || c.phase !== 'season') return;
     if (!c.pendingEvent) Rivals.pendingFor(c);
     // After an event closes, check again: a rival's build-up for the next match must not be skipped (M15 robot find).
-    if (c.pendingEvent) EventPanel.open(c, this.slot, () => { this._layout(); this._checkEvent(); });
+    if (c.pendingEvent) EventPanel.open(c, this.slot, () => { this._layout(); this._checkEvent(); this._announce(); });
   },
 
   _save() { return CareerSave.save(this.career, this.slot); },
@@ -77,6 +81,9 @@ const CareerHomeScene = {
       if (!(c.hooks.rivals && c.hooks.rivals.champion && c.hooks.rivals.champion.beaten)) b.add('career.rematch', s.left + 710, 680, 560, 90, () => { Career.rematch(c); this._save(); this._layout(); this._checkEvent(); }, { size: 30, color: '#ff9d7a' });
     }
     if (c.phase === 'offers') b.add('career.seeOffers', s.right - 520, y - 10, 490, 160, () => Scenes.go('careeroffers', { slot: this.slot, career: c }), { size: 40, color: '#ffd23f', icon: 'stage_contract_offer' });
+    // M22: a scenario match is waiting (a bonus challenge with its own rewards)
+    const scn = Scenario.pending(c);
+    if (scn) b.add('scn.btn', s.left + 710, 680, 560, 90, () => Scenes.go('careerscenario', { slot: this.slot, career: c, id: scn.id }), { size: 30, color: '#ff9de1', sub: 'scn.btnSub' });
     // The Wicket Tree and the technique loadout (M06)
     b.add('career.skillTree', s.right - 520, 130, 490, 170, () => Scenes.go('careertree', { slot: this.slot, career: c }), {
       size: 44, color: '#ffd23f', icon: 'train_technique_practice', sub: () => T('career.treeSub', { n: c.player.skillTokens }),
@@ -101,6 +108,7 @@ const CareerHomeScene = {
     // tap the portrait area for the player panel
     b.add(() => '', s.left + 40, 150, 470, 470, () => this._open('player'), { color: 'rgba(0,0,0,0)' });
     b.items[b.items.length - 1].invisible = true;
+    FirstSteps.trim(b, 'careerhome');              // M21: a new player's systems open one at a time (FIRSTSTEPS_DATA)
   },
 
   _open(p) {
@@ -124,6 +132,7 @@ const CareerHomeScene = {
         sub: () => (k ? T('career.coachSessionSub', { name: T('coach.' + k.id), e: P.coachSession.energy }) : T('career.noCoach')) }).tag = 'coachSession';
       pb.add('career.techPractice', cx + 455, 930, 425, 100, () => this._prep('techPractice'), { size: 26, color: '#9be7ff', disabled: !techs.length,
         sub: () => (techs.length ? T('career.techPracticeSub', { name: TreeText.name(techs[0]), e: P.techPractice.energy }) : T('career.noTech')) }).tag = 'techPractice';
+      FirstSteps.trim(pb, 'train');                // (M21)
     }
     if (p === 'player') {
       PLAYER_DATA.stats.batting.concat(PLAYER_DATA.stats.bowling, PLAYER_DATA.stats.shared).forEach((k, i) => {
@@ -208,7 +217,7 @@ const CareerHomeScene = {
     if (code === 'Enter' || code === 'Space') this._play();
     if (code === 'KeyT') this._open('train');
     if (code === 'KeyR') this._rest();
-    if (code === 'KeyK') Scenes.go('careertree', { slot: this.slot, career: this.career });
+    if (code === 'KeyK' && FirstSteps.open(Save.data, 'skillTree')) Scenes.go('careertree', { slot: this.slot, career: this.career });
     if (code === 'KeyE') Scenes.go('careergear', { slot: this.slot, career: this.career });
   },
 
@@ -233,7 +242,7 @@ const CareerHomeScene = {
       R.roundRect(s.left + 70, 700, 420, 56, 20, 'rgba(60,160,60,0.9)');
       R.text(T('career.growthReady', { n: p.growthPoints }), s.left + 280, 728, 26 * pulse, '#ffffff', 'center', false);
     } else R.text(T('career.tapForStats'), s.left + 280, 728, 22, '#b8c6d6', 'center', false);
-    R.text(T('career.skillTokens', { n: p.skillTokens }), s.left + 280, 772, 20, '#ffd23f', 'center', false);
+    if (FirstSteps.open(Save.data, 'skillTree')) R.text(T('career.skillTokens', { n: p.skillTokens }), s.left + 280, 772, 20, '#ffd23f', 'center', false);
     const tm = Career.team(c);
     Crest.draw(ctx, tm.crest, s.left + 110, 830, 90);
     CareerTreeScene._fit(tm.name, s.left + 170, 830, 270, 26, '#ffffff');

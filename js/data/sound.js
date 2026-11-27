@@ -1,14 +1,19 @@
 // Cricket Arcade — every sound in the game, by id (plan 31). Engine: core/audio.js.
 //
-// No audio files exist yet: each id has a placeholder "recipe" that is synthesised
-// in code (WebAudio). When a real file is added as game/assets/audio/<id>.mp3 it is
-// used instead, automatically — same id, no code change.
+// Each id has a placeholder "recipe" that is synthesised in code (WebAudio). When a
+// real file exists as game/assets/audio/<id>.mp3 it is used instead, automatically:
+// same id, no code change. The placeholder stays as the fallback. The real files and
+// where they came from (all CC0 / public domain) are listed in docs/SOUND_LICENCES.md.
+//
+// gain: how loud the sound is. A real file plays at gain x fileGain for its bus
+// (files are saved at full level, so this keeps them as loud as the placeholders were).
 //
 // bus: 'sfx' | 'crowd' | 'ui' | 'music' (each has its own volume slider; ui follows SFX)
 // Recipe kinds: tone, thump, crack, noise, crowd, clatter, sweep, arp, arp2, chord, loop (music)
 
 const SOUND_DATA = {
   fileDir: 'assets/audio/', fileExt: '.mp3',
+  fileGain: { sfx: 2, ui: 2, crowd: 4 },
   sfx: {
     // ---- Batting ----
     sfx_bat_light:   { bus: 'sfx', kind: 'thump', freq: 240, a: 0.003, h: 0.008, r: 0.07, gain: 0.22, vary: 0.05, lp: 2000, noise: 0.5 },
@@ -27,6 +32,22 @@ const SOUND_DATA = {
     sfx_bails:          { bus: 'sfx', kind: 'tone', freq: 1450, type: 'triangle', a: 0.002, h: 0.01, r: 0.14, gain: 0.12, vary: 0.08, lp: 4800 },
     sfx_appeal:         { bus: 'crowd', kind: 'crowd', freq: 1100, a: 0.05, h: 0.35, r: 0.5, gain: 0.26, vary: 0.05, lp: 3000 },
     sfx_wicket_crowd:   { bus: 'crowd', kind: 'crowd', freq: 760, a: 0.06, h: 0.9, r: 1.5, gain: 0.40, vary: 0.05, lp: 2800 },
+    // ---- M22: signature moves (placeholders; drop in <id>.mp3 to replace) ----
+    sig_fire:    { bus: 'sfx', kind: 'sweep', from: 180, to: 1400, a: 0.02, h: 0.18, r: 0.5, gain: 0.3, vary: 0, lp: 3600, type: 'sawtooth' },
+    sig_thunder: { bus: 'sfx', kind: 'crack', freq: 140, a: 0.002, h: 0.08, r: 0.7, gain: 0.5, vary: 0.03, lp: 2400 },
+    sig_ghost:   { bus: 'sfx', kind: 'sweep', from: 900, to: 260, a: 0.08, h: 0.2, r: 0.6, gain: 0.2, vary: 0, lp: 2200, type: 'sine' },
+    sig_tower:   { bus: 'sfx', kind: 'sweep', from: 260, to: 1800, a: 0.03, h: 0.3, r: 0.5, gain: 0.24, vary: 0, lp: 4000, type: 'triangle' },
+    sig_ice:     { bus: 'sfx', kind: 'tone', freq: 1900, type: 'triangle', a: 0.002, h: 0.05, r: 0.5, gain: 0.2, vary: 0.02, lp: 5200 },
+    sig_crown:   { bus: 'sfx', kind: 'arp', freq: 523, a: 0.01, h: 0.1, r: 0.5, gain: 0.26, vary: 0, lp: 3600 },
+    sig_rocket:  { bus: 'sfx', kind: 'sweep', from: 120, to: 2200, a: 0.01, h: 0.12, r: 0.35, gain: 0.3, vary: 0, lp: 4200, type: 'sawtooth' },
+    sig_light:   { bus: 'sfx', kind: 'chord', freq: 660, a: 0.03, h: 0.2, r: 0.7, gain: 0.2, vary: 0, lp: 3600 },
+    sig_cyclone: { bus: 'sfx', kind: 'sweep', from: 300, to: 1100, a: 0.05, h: 0.3, r: 0.4, gain: 0.22, vary: 0, lp: 2600, type: 'sine' },
+    sig_mirage:  { bus: 'sfx', kind: 'sweep', from: 1200, to: 500, a: 0.04, h: 0.25, r: 0.5, gain: 0.2, vary: 0, lp: 2800, type: 'triangle' },
+    sig_serpent: { bus: 'sfx', kind: 'noise', freq: 2600, a: 0.05, h: 0.25, r: 0.35, gain: 0.16, vary: 0.05, lp: 5200 },
+    sig_iron:    { bus: 'sfx', kind: 'clatter', freq: 260, a: 0.002, h: 0.05, r: 0.5, gain: 0.36, vary: 0.03, lp: 2000 },
+    sig_laser:   { bus: 'sfx', kind: 'sweep', from: 2400, to: 300, a: 0.005, h: 0.08, r: 0.25, gain: 0.24, vary: 0, lp: 6000, type: 'square' },
+    sig_slap:    { bus: 'sfx', kind: 'thump', freq: 420, a: 0.002, h: 0.02, r: 0.16, gain: 0.4, vary: 0.05, lp: 3000, noise: 1.2 },
+    sig_oldies:  { bus: 'sfx', kind: 'sweep', from: 500, to: 180, a: 0.1, h: 0.4, r: 0.5, gain: 0.2, vary: 0, lp: 1600, type: 'triangle' },
     // ---- Fielding ----
     sfx_catch:   { bus: 'sfx', kind: 'thump', freq: 180, a: 0.003, h: 0.01, r: 0.1, gain: 0.25, vary: 0.04, lp: 1400, noise: 0.8 },
     sfx_throw:   { bus: 'sfx', kind: 'noise', freq: 900, a: 0.04, h: 0.03, r: 0.12, gain: 0.08, vary: 0.1, lp: 2600 },

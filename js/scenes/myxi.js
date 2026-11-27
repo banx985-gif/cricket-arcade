@@ -114,7 +114,7 @@ const MyXICreateScene = {
       const x = cx - 860 + i * 175, on = d.stadium === st.id;
       R.roundRect(x, 700, 165, 150, 16, 'rgba(10,22,40,0.9)', on ? '#ffd23f' : 'rgba(255,255,255,0.2)', on ? 5 : 2);
       Sprites.ui(st.art, x + 82, 760, 150, 110, { alpha: st.start ? 1 : 0.35 });
-      R.text(st.start ? T('stadium.' + st.id) : T('myxi.stadiumLocked'), x + 82, 832, 14, st.start ? '#ffffff' : '#8a96a3', 'center', false);
+      R.text(st.start ? T('stadium.' + st.id) : Grounds.ready(st.id) ? T('myxi.stadiumLocked') : T('ground.comingSoon'), x + 82, 832, 14, st.start ? '#ffffff' : '#8a96a3', 'center', false);
     });
     R.panel(cx + 90, 150, 800, 510, 'rgba(10,22,40,0.9)', '#ffd23f');
     MyXIUI.crest(ctx, this.crest(), cx + 490, 460, 290);
@@ -538,7 +538,7 @@ const MyXIText = {
     if (rw.lm) out.push(T('ach.rw.lm', { n: rw.lm }));
     if (rw.mc) out.push(T('ach.rw.mc', { n: rw.mc }));
     if (rw.recruit) out.push(T('myxi.recruitReward', { name: MYXI_DATA.rewardRecruits[rw.recruit].name }));
-    if (rw.stadium) out.push(T('myxi.stadiumReward', { name: T('stadium.' + rw.stadium) }));
+    if (rw.stadium) out.push(T(Grounds.ready(rw.stadium) ? 'myxi.stadiumReward' : 'myxi.stadiumRewardSoon', { name: T('stadium.' + rw.stadium) }));
     if (rw.item) out.push(T('gear.' + rw.item));
     if (rw.coach) out.push(T('coach.' + rw.coach));
     if (rw.technique) out.push(T('tech.' + rw.technique));

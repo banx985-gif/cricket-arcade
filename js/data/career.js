@@ -419,3 +419,30 @@ CAREER_DATA.keyMoments = {
   speeds: [1, 2, 4],                      // the watch screen's x1 / x2 / x4
   step: 0.5,                              // seconds per simulated ball at x1
 };
+
+// ---- M22 Job 4: bigger matches ----
+// From this stage up, finals and knockouts are played over the longer format. Key-moments mode
+// works the same in them (your key balls live, the rest simulated).
+CAREER_DATA.bigMatches = { fromStage: 4, kinds: ['final', 'semi', 'quarter'], format: 'quick10' };
+
+// Scenario matches: one tense situation played live with your own player (game/scenario.js).
+// at = the score when you walk in (overs.balls gone, runs, wickets down); balls = how many are left;
+// target = runs still needed (to chase, or the most you can give away); goal = how it is judged.
+CAREER_DATA.scenarios = {
+  fromStage: 2,                // not in the first stage (a new player has enough to learn)
+  perStage: [1, 2],            // how many each stage offers (always the same ones for the same career)
+  afterMatches: [1, 3],        // the first shows after this many matches of the stage, the second after this many
+  step: 2,                     // the second is this many places further down the list than the first
+  fmt: 'quick5',
+  reward: { win: { xp: 60, coins: 80, selection: 4 }, loss: { xp: 20, coins: 20, selection: 0 }, perStage: 0.25 },   // x (1 + perStage per stage after the first)
+  list: [
+    { id: 'chase14',   side: 'bat',  at: { over: 4, ball: 0, runs: 31, wkts: 5 }, balls: 6,  target: 14, goal: { kind: 'runs' } },
+    { id: 'defend10',  side: 'bowl', at: { over: 4, ball: 0, runs: 34, wkts: 8 }, balls: 6,  target: 10, goal: { kind: 'defend' } },
+    { id: 'chase24',   side: 'bat',  at: { over: 3, ball: 0, runs: 22, wkts: 4 }, balls: 12, target: 24, goal: { kind: 'runs' } },
+    { id: 'defend18',  side: 'bowl', at: { over: 3, ball: 0, runs: 26, wkts: 6 }, balls: 12, target: 18, goal: { kind: 'defend' } },
+    { id: 'lastPair',  side: 'bat',  at: { over: 4, ball: 0, runs: 36, wkts: 9 }, balls: 6,  target: 8,  goal: { kind: 'runs' } },
+    { id: 'lastOver6', side: 'bowl', at: { over: 4, ball: 0, runs: 40, wkts: 5 }, balls: 6,  target: 6,  goal: { kind: 'defend' } },
+    { id: 'sixToWin',  side: 'bat',  at: { over: 4, ball: 3, runs: 38, wkts: 6 }, balls: 3,  target: 9,  goal: { kind: 'runs' } },
+    { id: 'twoWickets', side: 'bowl', at: { over: 4, ball: 0, runs: 30, wkts: 8 }, balls: 6, target: 16, wkts: 2, goal: { kind: 'defend' } },
+  ],
+};

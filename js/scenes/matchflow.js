@@ -132,7 +132,8 @@ const MatchBreakScene = {
     this._t = 0;
     Stadium.setConditions(Match.cond);
     if (MissionMatch.on) {                               // (M11 missions; M12 the tutorial)
-      const tut = MissionMatch.m.tutorial, out = MissionMatch.finish(Save.data);
+      const tut = MissionMatch.m.tutorial, scn = MissionMatch.m.scenario, out = MissionMatch.finish(Save.data);
+      if (scn) { Scenes.go('careerscenario', { phase: 'after', out }); return; }       // M22: a career scenario match
       Scenes.go(tut ? 'tutorial' : 'missionresult', tut ? { phase: 'after', out } : out);
       return;
     }

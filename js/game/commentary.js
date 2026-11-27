@@ -51,6 +51,34 @@ const Commentary = {
     return v;
   },
   text(kind, vars) { return T('comm.' + kind + '.' + this.pick(kind), vars); },
+  // M22: firing a signature move: one of its own lines (COMM_DATA.sigOwn of them) or one of the 8 general ones.
+  sayMove(id, vars) {
+    if (!this.on()) return;
+    const n = COMM_DATA.sigOwn, own = RNG.fx.next() < COMM_DATA.sigOwnChance && STRINGS.en['comm.sig.' + id + '.1'] !== undefined;
+    if (!own) { this.say('sigFire', vars); return; }
+    let v = 1 + Math.floor(RNG.fx.next() * n);
+    if (v === this.last['sig:' + id]) v = (v % n) + 1;
+    this.last['sig:' + id] = v;
+    this.queue = [{ kind: 'sig', text: T('comm.sig.' + id + '.' + v, vars) }];
+    this.cur = null;
+    this._next();
+  },
+  // M22: put a line FIRST for the ball just finished (the signature move's result), keeping the ball's own after it.
+  lead(kind, vars) {
+    if (!this.on()) return;
+    const first = { kind, text: this.text(kind, vars) };
+    const rest = (this.cur ? [this.cur] : []).concat(this.queue).slice(0, COMM_DATA.maxQueue - 1);
+    this.queue = [first].concat(rest);
+    this.cur = null;
+    this._next();
+  },
+  // Say one line now (M22: a signature move is fired / read). The ball's own line follows as usual.
+  say(kind, vars) {
+    if (!this.on()) return;
+    this.queue = [{ kind, text: this.text(kind, vars) }];
+    this.cur = null;
+    this._next();
+  },
 
   // What to say about the ball just applied to inn. Pure (no state, no text): returns [{ kind, vars }].
   // info: { inn, res (Innings.apply result), kind ('legal'|'wide'|'noball'), wicket, batRuns, boundary,

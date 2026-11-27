@@ -47,7 +47,7 @@ const Main = {
       PointerHub.releaseAll();
       Scenes.appHidden();
       try { Notify.leaving(Save.data, Date.now()); } catch (e) { Log.add('error', 'notify: ' + e.message); }   // Rule B
-      Save.write();
+      Save.write().then(() => Save.mirrorNow());        // (M21: and the phone-backup copy of the save)
       Sound.suspend();
     });
     // Back again: never fast-forward; wait for a tap before sound comes back.
@@ -87,6 +87,8 @@ const Main = {
     Scenes.register('careergoals', CareerGoalsScene);
     Scenes.register('careertree', CareerTreeScene);
     Scenes.register('careerloadout', CareerLoadoutScene);
+    Scenes.register('careersig', CareerSigScene);            // M22: signature moves
+    Scenes.register('careerscenario', CareerScenarioScene);  // M22: scenario matches
     Scenes.register('careergear', CareerGearScene);
     Scenes.register('careershop', CareerShopScene);
     Scenes.register('collection', CollectionScene);

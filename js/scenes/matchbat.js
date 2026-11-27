@@ -30,7 +30,7 @@ const MatchBatScene = Object.assign({}, SixSmashScene, {
     this._startBall();
   },
 
-  exit() { BatControls.reset(); RunControls.reset(); Fielding.clear(); },
+  exit() { BatControls.reset(); RunControls.reset(); Fielding.clear(); SigUI.clear(); },
 
   _layout() {
     this._layoutPause('toss');               // RESTART = a fresh match
@@ -78,13 +78,18 @@ const MatchBatScene = Object.assign({}, SixSmashScene, {
     const fatigue = Match.fatigue[bowl.id] || 0;
     const mirrorArm = Bowling.armMismatch(bowl, this.batterP);
     const ch = Bowling.aiChoose(bowl, { phase: BowlerRules.phase(inn), fatigue, memory: this._sixMem, mirrorArm }, rng);
+    // M22: the computer's bowler may fire a signature ball at you (a rival: once or twice a match)
+    const sg = Sig.aiTry(this, 'bowl', bowl);
+    if (sg) { Sig.onRelease(ch.grade); ch.target = Sig.target(ch.target); }
     this._typeIdx = ch.typeIdx;
     const accK = 1 - PLAYER_DATA.duel.aiExtras.accuracy * Teams.n(bowl.stats.accuracy);
     const roll = rng.next();
     this.extraKind = roll < A.wideChance * accK ? 'wide' : roll < (A.wideChance + A.noBallChance) * accK ? 'noball' : null;
     if (this.extraKind === 'wide') ch.target.x += (rng.chance(0.75) ? 1 : -1) * A.wideOffset;
     this.del = Bowling.release({ bowler: bowl, family: bowl.family, typeIdx: ch.typeIdx, target: ch.target, mirrorArm,
-      grade: ch.grade, power: ch.power, fatigue, cond: Match.cond, index: inn.legal }, rng);
+      grade: ch.grade, power: ch.power, fatigue, cond: Match.cond, index: inn.legal, boost: Sig.boost(null) }, rng);
+    Sig.dress(this.del);
+    if (sg && this.extraKind === 'wide') this.extraKind = null;
     if (!this.extraKind && BallPlay.isWide(this.del)) this.extraKind = 'wide';
     // Reading the variation: a deceptive bowler shows it later, or not at all.
     const Rd = PLAYER_DATA.duel.read, dec = Teams.u(bowl.stats.deception);
@@ -104,10 +109,12 @@ const MatchBatScene = Object.assign({}, SixSmashScene, {
   // fire one (TECHNIQUE / LEGEND buttons, before the ball is bowled).
   _techBall() {
     const tw = Tech.batWindows(this);
-    this.windowScale = this._baseWindow * tw.k;
+    const sw = Sig.batWindow(this, 'player');                 // M22: your signature shot / their signature ball
+    this.windowScale = this._baseWindow * tw.k * sw.all;
     // The perfect window in a match: the matchup (my batting v this bowler) and difficulty (M15 3b).
     this.techExtra = Object.assign({ perfect: 1 }, tw.extra || {});
-    this.techExtra.perfect *= SixRules.perfectK(this.batP, this.bowlerP);
+    this.techExtra.perfect *= SixRules.perfectK(this.batP, this.bowlerP) * sw.perfect;
+    SigUI.layout('bat', this.batterP, () => this.state === 'ready' || this.state === 'runup');
     TechUI.layout('bat', this.inn, () => this.state === 'ready' || this.state === 'runup');
     if (MyXIMatch.on) TacticBar.layout('bat'); else TacticBar.btns = [];     // My XI: between-over calls (M10)
   },
@@ -137,7 +144,9 @@ const MatchBatScene = Object.assign({}, SixSmashScene, {
     if (grade !== 'miss' && !Contact.inReach(ballAtContact)) { grade = shot.grade = 'miss'; shot.missReason = 'outOfReach'; }
     else if (grade === 'miss') shot.missReason = err < 0 ? 'tooEarly' : 'tooLate';
 
-    const f = BallPlay.fate({ del: this.del, shotId, grade, bat: this.batP, bowl: this.bowlerP, releaseGrade: this.del.releaseGrade, punish: Difficulty.k('punish'), match: true, freeHit: this.inn.freeHit || this.extraKind === 'noball' }, RNG.stream('duel'));
+    let f = BallPlay.fate({ del: this.del, shotId, grade, bat: this.batP, bowl: this.bowlerP, releaseGrade: this.del.releaseGrade, punish: Difficulty.k('punish'), match: true, freeHit: this.inn.freeHit || this.extraKind === 'noball' }, RNG.stream('duel'));
+    if (f.kind === 'beaten' && Sig.noBeat(grade)) f = { kind: 'contact', result: null };      // M22: Last Light
+    Sig.read(this, grade);                                                                     // M22: a perfect shot reads their signature ball
     this.fate = f;
     if (f.kind === 'contact') {
       // Early presses wait for the ball; late ones connect straight away.
@@ -176,6 +185,7 @@ const MatchBatScene = Object.assign({}, SixSmashScene, {
       h.throw = Throw.make(from, t0, grade);
       const ok = Throw.make(from, t0, 'okay'), pf = Throw.make(from, t0, 'perfect');
       h.running = new Running(Infinity, { safe: pf.returnT, tight: ok.returnT }, Duel.runTimeMult(this.batP || this.batterP) * BatFatigue.runMult(this.inn));
+      if (Sig.single()) h.running.run(0);                      // M22: Last Light takes its single by itself
     }
     return h;
   },
@@ -195,6 +205,8 @@ const MatchBatScene = Object.assign({}, SixSmashScene, {
     Fullscreen.request();
     if (this._pauseDown(id, x, y)) return;
     if (RunControls.down(id, x, y)) return;
+    if (SigFx.blocking()) { SigFx.skip(); return; }
+    if (SigUI.down(x, y, this, () => this._techBall())) return;
     if (TechUI.down(id, x, y, () => this._techBall())) return;
     if (MyXIMatch.on && TacticBar.down(x, y)) return;
     BatControls.down(id, x, y);
@@ -210,6 +222,7 @@ const MatchBatScene = Object.assign({}, SixSmashScene, {
     if (this.paused) return;
     if (code === 'KeyR') { this.onRun(); return; }
     if (code === 'KeyX' || code === 'KeyC') { this.onCancel(); return; }
+    if (code === 'KeyS' || code === 'KeyF') { SigUI.key(this, () => this._techBall()); return; }
     BatControls.keyShot(code);
   },
 
@@ -220,6 +233,7 @@ const MatchBatScene = Object.assign({}, SixSmashScene, {
     MatchupCard.update(realDt);
     if (this.paused || Dev.open || Display.isPortrait) return;
     Effects.update(dt);
+    if (SigFx.update(realDt)) return;                          // M22: the cut-in holds the game
     Commentary.update(dt);
     Stadium.update(dt);
     Tech.update(realDt);
@@ -340,6 +354,7 @@ const MatchBatScene = Object.assign({}, SixSmashScene, {
     if (Tech.mine(this.batterP)) Tech.batBallEnd(key, kind === 'legal', res.wicket ? wicket : null);
     if (MissionMatch.on && MissionMatch.m.tutorial) TutorialCoach.ballEnd({ shot: this.shot && this.shot.id, grade: this.shot && this.shot.grade, key, runs: batRuns, boundary });
     TechUI.btns = [];
+    Sig.afterBall(this, key, res, wicket, true);
     this._showBallResult(key, res, batRuns, wicket, true);
   },
 
@@ -373,6 +388,7 @@ const MatchBatScene = Object.assign({}, SixSmashScene, {
     if (this._isBig(this.outcome.key)) { this.outcome._big = true; this.outcome.bigHold = this._bigHold(); this.outcome.hold = Math.max(this.outcome.hold, this.outcome.bigHold + 0.2); this._markBigSeen(); } else this.outcome._big = false;
     this._setState('outcome');
     Commentary.live(this, key, res, batRuns, wicket);         // M17: the caption line
+    Sig.commentResult(this);                                  // M22: how the signature move turned out
     RunControls.visible = false;
     BatControls.enabled = false;
 
@@ -421,8 +437,10 @@ const MatchBatScene = Object.assign({}, SixSmashScene, {
     }
     this._drawFlashMarker(ctx);
     TechUI.draw(ctx);
+    SigUI.draw(ctx);
     if (MyXIMatch.on) TacticBar.draw(ctx);
     if (MissionMatch.on) { if (MissionMatch.m.tutorial) TutorialCoach.draw(ctx, this); else MissionHud.draw(ctx, this); }
+    SigFx.draw(ctx);
   },
 
   _drawTimingRing(ctx) {

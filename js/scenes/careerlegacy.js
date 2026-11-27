@@ -160,7 +160,7 @@ const HallOfFameScene = {
     if (this.shop) {        // M19: the Legacy shop (permanent unlocks for Legacy Marks)
       b.add('hof.close', cx - 160, 900, 320, 100, () => { this.shop = false; this._layout(); }, { size: 36, color: '#e9eef5' });
       Legacy.shopItems(Save.data).forEach((it, i) => {
-        b.add(() => (it.owned ? T('hof.shopOwned') : it.mc ? T('hof.shopSwap', { n: it.mc }) : T('hof.shopBuy', { n: it.lm })), cx + 260, 300 + i * 165, 360, 110, () => {
+        b.add(() => (it.owned ? T('hof.shopOwned') : it.reason === 'soon' ? T('ground.comingSoon') : it.mc ? T('hof.shopSwap', { n: it.mc }) : T('hof.shopBuy', { n: it.lm })), cx + 260, 300 + i * 165, 360, 110, () => {
           const r = Legacy.buy(Save.data, it.id);
           if (!r.ok) { Sound.play('ui_error'); this.msg = T('hof.shopWhy.' + r.reason); return; }
           Save.write(); Sound.play('fanfare'); this.msg = T('hof.shopDone', { name: T('hof.shop.' + it.id) }); this._layout();
@@ -246,6 +246,7 @@ const HallOfFameScene = {
       const y = 355 + i * 165;
       R.text(T('hof.shop.' + it.id), cx - 640, y - 16, 30, '#ffffff', 'left');
       R.text(T('hof.shop.' + it.id + '.desc'), cx - 640, y + 24, 20, '#b8c6d6', 'left', false);
+      if (!it.ok && it.reason === 'soon') R.text(T('hof.shopWhy.soon'), cx - 640, y + 56, 18, '#ff9d7a', 'left', false);
       if (!it.ok && it.reason === 'myxi') R.text(T('hof.shopWhy.myxi'), cx - 640, y + 56, 18, '#ff9d7a', 'left', false);
     });
     R.text(T('hof.shopMore'), cx, 790, 20, '#9be7ff', 'center', false, 1300);

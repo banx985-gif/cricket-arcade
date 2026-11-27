@@ -1,7 +1,9 @@
 // Cricket Arcade — Audio (engine from Scrapcore ZERO; M12 sound system, plan 31, 34).
-// Every sound has a named id (data/sound.js). Each id is synthesised in code for now
-// (WebAudio placeholders: no files, nothing to download). If a real recording exists
-// at assets/audio/<id>.mp3 it is used instead, automatically, with no code change.
+// Every sound has a named id (data/sound.js). Each id has a placeholder synthesised in
+// code (WebAudio). If a real recording exists at assets/audio/<id>.mp3 it is used
+// instead, automatically, with no code change; the placeholder stays as the fallback
+// (file missing, still loading, or the game opened straight from a folder).
+// Where each recording came from and its licence: docs/SOUND_LICENCES.md.
 //
 // Buses (each with a Settings slider): music · sfx (+ ui) · crowd, under master.
 // Music: one track at a time, per screen (SOUND_DATA.sceneMusic); a quiet crowd bed
@@ -62,6 +64,7 @@ const Sound = {
       this._musicTimer = setInterval(() => this._tickMusic(), 60);
       if (this._musicWant) { const w = this._musicWant; this._musicWant = null; this.music(w); }
       if (this._crowdWant) this.crowdBed(true);
+      this._preload();
     } catch (e) {
       this.blocked = true;
     }
@@ -122,9 +125,24 @@ const Sound = {
     this._files[id] = 'loading';
     fetch(SOUND_DATA.fileDir + id + SOUND_DATA.fileExt).then((r) => (r.ok ? r.arrayBuffer() : null))
       .then((buf) => (buf ? this.ctx.decodeAudioData(buf) : null))
-      .then((ab) => { this._files[id] = ab || 'none'; if (ab && this._music && this._music.id === id) { const m = this._music; this._music = null; this.music(m.id); } })
+      .then((ab) => {
+        this._files[id] = ab || 'none';
+        if (ab && this._music && this._music.id === id) { const m = this._music; this._music = null; this.music(m.id); }
+        // the crowd hum started on its placeholder: swap to the recording now it has arrived
+        if (ab && id === 'crowd_ambience' && this._crowdBed && !this._crowdBed.file) { this.crowdBed(false); this.crowdBed(true); }
+      })
       .catch(() => { this._files[id] = 'none'; });
     return null;
+  },
+  // Fetch every sound effect's recording up front, so the first bat hit is already the real one.
+  // (Music is left alone: a track's file is only looked for when that track is first played.)
+  _preload() {
+    for (const id of Object.keys(SOUND_DATA.sfx)) { try { this._file(id); } catch (e) { /* placeholder stays */ } }
+  },
+  // How loud a recording plays: the sound's own level (data/sound.js) times the level for recordings on its bus.
+  _fileGain(def) {
+    const fg = SOUND_DATA.fileGain || {};
+    return (def.gain || 0.2) * (def.fg || fg[def.bus] || 1);
   },
 
   _env(node, t, attack, hold, release, peak, bus) {
@@ -183,7 +201,7 @@ const Sound = {
       const file = this._file(rid);
       if (file) {
         const src = this.ctx.createBufferSource(), g = this.ctx.createGain();
-        src.buffer = file; src.playbackRate.value = pitch; g.gain.value = o.gain !== undefined ? o.gain : 1;
+        src.buffer = file; src.playbackRate.value = pitch; g.gain.value = this._fileGain(def) * (o.gain !== undefined ? o.gain : 1);
         src.connect(g); g.connect(this._out); src.start(t);
       } else this._render(def, t, pitch, gain);
     } catch (e) { /* never let audio break the frame */ }
@@ -324,14 +342,16 @@ const Sound = {
       const src = file ? this.ctx.createBufferSource() : this._noise(2.5);
       if (file) src.buffer = file;
       src.loop = true;
+      // a recording loops just inside its ends (an mp3 can carry a sliver of silence there)
+      if (file && file.duration > 1) { src.loopStart = 0.05; src.loopEnd = file.duration - 0.05; }
       const f = this.ctx.createBiquadFilter();
       f.type = 'bandpass'; f.frequency.value = def.freq; f.Q.value = 0.35;
       const g = this.ctx.createGain();
-      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(def.gain * 1.6, t + def.a);
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime((file ? this._fileGain(def) : def.gain) * 1.6, t + def.a);
       if (file) src.connect(g); else { src.connect(f); f.connect(g); }
       g.connect(this.bus.crowd);
       src.start(t);
-      this._crowdBed = { src, g };
+      this._crowdBed = { src, g, file: !!file };
     } else if (!on && this._crowdBed) {
       const b = this._crowdBed;
       this._crowdBed = null;

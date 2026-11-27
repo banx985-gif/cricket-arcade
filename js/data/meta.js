@@ -83,8 +83,48 @@ const COLLECTION_DATA = {
 
 // ---- one-time tips (M20) ----
 const TIPS_DATA = {
-  list: ['keyMoments', 'seasonGoals', 'evolution', 'legacyShop', 'records', 'training'],
+  list: ['keyMoments', 'seasonGoals', 'evolution', 'legacyShop', 'records', 'training',
+    'skillTree', 'shop', 'quickMatch', 'collection', 'loadout', 'coach', 'challenges', 'recordBook', 'missions',
+    'sigGauge', 'rivalMove', 'scenario'],                                       // (M22: the Special gauge, a rival's signature move, scenario matches)   // (M21: one per system that opens later)
   minShow: 0.4,          // seconds before a tap closes a tip
+};
+
+// ---- First steps (M21 Job 3): what a brand-new player meets, and when ----
+// A new player's first 15 minutes are batting, bowling, one match, one reward and their cricketer.
+// Everything else opens later, one row at a time, each with its one-time tip. THE UNLOCK ORDER IS
+// THIS TABLE: change "matches" to move a system earlier or later.
+//   matches  career matches finished (the most in any career on this account) before it opens
+//   tip      the one-time tip that announces it (text: tip.<tip> in the strings)
+//   own      true = the tip is shown by the screen itself when it first appears
+//   modes    Home-screen modes this row holds back (they still need their own rule, MODE_DATA, too)
+//   quiet    no tip: it just starts appearing
+// Only accounts that press START on the welcome panel are led in like this (save.firstSteps).
+// Older saves, players who skip the tutorial, and the developer's ALL MODES switch see everything.
+const FIRSTSTEPS_DATA = {
+  order: [
+    { id: 'achievements', matches: 1, quiet: true },                        // the "achievement unlocked" banners
+    { id: 'skillTree',    matches: 1, tip: 'skillTree' },
+    { id: 'shop',         matches: 2, tip: 'shop' },
+    { id: 'quickmatch',   matches: 2, tip: 'quickMatch', modes: ['quickmatch'] },
+    { id: 'seasonGoals',  matches: 3, tip: 'seasonGoals', own: true },
+    { id: 'keyMoments',   matches: 3, tip: 'keyMoments', own: true },
+    { id: 'collection',   matches: 4, tip: 'collection', modes: ['collection'] },
+    { id: 'loadout',      matches: 5, tip: 'loadout' },
+    { id: 'coach',        matches: 6, tip: 'coach' },
+    { id: 'challenges',   matches: 6, tip: 'challenges', modes: ['sixsmash', 'wicketrush'] },
+    { id: 'records',      matches: 7, tip: 'recordBook', modes: ['records'] },
+    { id: 'missions',     matches: 7, tip: 'missions', modes: ['missions'] },
+  ],
+  // Buttons that belong to a row (by the button's text key, or its tag). A button whose row
+  // isn't open yet is hidden; on Career Home the next one to open is shown greyed with
+  // "OPENS AFTER ..." so there is always one thing to look forward to.
+  buttons: {
+    'career.skillTree': 'skillTree', 'tree.loadout': 'loadout', 'career.techPractice': 'loadout',
+    'career.shop': 'shop', 'gear.shop': 'shop', 'career.collection': 'collection', 'gear.collection': 'collection',
+    'career.coach': 'coach', 'career.coachSession': 'coach', 'career.records': 'records', 'goals.button': 'seasonGoals',
+  },
+  tags: { keymoments: 'keyMoments' },
+  teaserScenes: ['careerhome'],
 };
 
 // ---- the Home hub extras (M19, plan 5.3) ----
@@ -149,6 +189,7 @@ const TUTORIAL_DATA = {
     { id: 'timing',   anchor: 'ring' },
     { id: 'run',      anchor: 'run' },
     { id: 'boundary', anchor: 'power' },
+    { id: 'special',  anchor: 'special' },      // M22: your first signature shot (the gauge is filled for you)
   ],
   bowl: [
     { id: 'pick',    anchor: 'slots' },

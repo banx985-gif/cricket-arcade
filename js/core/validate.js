@@ -269,7 +269,7 @@ const Validate = {
       for (const t of Object.values(LEGACY_DATA.roleDefault)) if (!LEGACY_DATA.traits.some((x) => x.id === t)) p.push('trait role default "' + t + '" is not a trait');
       for (const t of LEGACY_DATA.traits) { cart(t.icon, 'trait ' + t.id); str('trait.' + t.id, 'trait'); str('trait.' + t.id + '.desc', 'trait'); if (!(t.need > 0)) p.push('trait "' + t.id + '" needs a threshold'); }
       const A = ACHIEVEMENT_DATA, ids = dupes('achievements', A.list, 'id');
-      if (ids.size !== 100) p.push('there must be 100 achievements (docs/ACHIEVEMENTS_v1.md), not ' + ids.size);
+      if (ids.size !== 113) p.push('there must be 113 achievements (docs/ACHIEVEMENTS_v1.md: 100 + 13 from M22), not ' + ids.size);
       for (const t of Object.values(A.tiers)) cart(t, 'medal');
       for (const k of A.cats) str('ach.cat.' + k, 'achievement category');
       for (const a of A.list) {

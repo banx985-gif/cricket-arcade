@@ -24,6 +24,7 @@ const SixSmashScene = Object.assign({}, PitchScene, {
   enter(params) {
     this.isChallenge = true;
     Tech.end();
+    Sig.end();
     this._initPitch();
     this.chal = Challenge.begin('six', params && params.rs ? params : null);
     if (FullGame.guard('ruleset', this.chal.rs, { scene: 'challenges', params: { game: 'six' } })) { this.isChallenge = false; return; }   // (M13)
@@ -32,6 +33,7 @@ const SixSmashScene = Object.assign({}, PitchScene, {
     this.inn = this.rules;                  // the techniques read the innings from here
     this.batterP = this.chal.player;
     if (this.chal.pc) Tech.beginMany([{ pid: this.batterP.id, c: this.chal.pc }]);
+    Sig.begin('sixsmash', { on: true, loadout: Sig.challengeLoadout(this.chal) });      // M22: the Special gauge, Six Smash rules
     this._bowlRng = RNG.stream('aiBowl:six');
     this._goldRng = RNG.stream('golden');
     this._targetRng = RNG.stream('targets');
@@ -46,7 +48,7 @@ const SixSmashScene = Object.assign({}, PitchScene, {
     this._startBall();
   },
 
-  exit() { BatControls.reset(); Tech.end(); TechUI.btns = []; },
+  exit() { BatControls.reset(); Tech.end(); TechUI.btns = []; SigUI.clear(); },
 
   _layout() {
     this._layoutPause('sixsmash', this.isChallenge ? { rs: this.chal.rs, diff: this.chal.diff, pick: this.chal.pick } : null, 'challenges');
@@ -94,10 +96,12 @@ const SixSmashScene = Object.assign({}, PitchScene, {
   },
 
   _techBall() {
-    const tw = Tech.batWindows(this);
-    this.windowScale = this._baseWindow * tw.k;
-    this.techExtra = tw.extra;
+    const tw = Tech.batWindows(this), sw = Sig.batWindow(this, 'player');
+    this.windowScale = this._baseWindow * tw.k * sw.all;
+    this.techExtra = sw.perfect !== 1 ? Object.assign({ perfect: 1 }, tw.extra || {}) : tw.extra;
+    if (sw.perfect !== 1) this.techExtra.perfect *= sw.perfect;
     TechUI.layout('bat', this.rules, () => this.state === 'ready' || this.state === 'runup');
+    SigUI.layout('bat', this.batterP, () => this.state === 'ready' || this.state === 'runup');
   },
   _techMods(m, sh, aim) { return Tech.contactMods(m, sh, aim, this); },
   _techContact(c, sh) { Tech.afterContact(c, sh, this); },
@@ -137,6 +141,8 @@ const SixSmashScene = Object.assign({}, PitchScene, {
     Sound.unlock();
     Fullscreen.request();
     if (this._pauseDown(id, x, y)) return;
+    if (SigFx.blocking()) { SigFx.skip(); return; }
+    if (SigUI.down(x, y, this, () => this._techBall())) return;
     if (TechUI.down(id, x, y, () => this._techBall())) return;
     BatControls.down(id, x, y);
   },
@@ -160,6 +166,7 @@ const SixSmashScene = Object.assign({}, PitchScene, {
     BatControls.update(realDt);
     if (this.paused || Dev.open || Display.isPortrait) return;
     Effects.update(dt);
+    if (SigFx.update(realDt)) return;                          // M22: the cut-in holds the game
     Stadium.update(dt);
     Tech.update(realDt);
     this.stateT += dt;
@@ -249,6 +256,7 @@ const SixSmashScene = Object.assign({}, PitchScene, {
     const wicket = SixSmashRules.isWicket(key);
     if (Tech.mine(this.batterP)) Tech.batBallEnd(key, true, wicket ? key : null);
     TechUI.btns = [];
+    Sig.afterBall(this, key, { runs: runs || 0, wicket }, wicket ? key : null, true);
     const look = this._outcomeLook(key, runs);
     this.outcome = Object.assign(look, {
       key, res, t: 0,
@@ -327,7 +335,7 @@ const SixSmashScene = Object.assign({}, PitchScene, {
     if (this.isChallenge) this._drawTargetAim(ctx);
     this._drawOutcome(ctx);
     Effects.drawTexts(ctx);
-    if (this.isChallenge && !this.paused) TechUI.draw(ctx);
+    if (this.isChallenge && !this.paused) { TechUI.draw(ctx); SigUI.draw(ctx); SigFx.draw(ctx); }
     if (this.paused) this._drawPause(ctx);
   },
 

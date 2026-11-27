@@ -34,6 +34,7 @@ const WicketRushScene = Object.assign({}, PitchScene, {
   enter(params) {
     this.isChallenge = true;
     Tech.end();
+    Sig.end();
     this._initPitch();
     this.chal = Challenge.begin('rush', params && params.rs ? params : null);
     if (FullGame.guard('ruleset', this.chal.rs, { scene: 'challenges', params: { game: 'rush' } })) { this.isChallenge = false; return; }   // (M13)
@@ -44,6 +45,7 @@ const WicketRushScene = Object.assign({}, PitchScene, {
     if (!this.bowler.family) this.bowler.family = 'fast';
     this.bowlP = this.bowler;
     if (this.chal.pc) Tech.beginMany([{ pid: this.bowler.id, c: this.chal.pc }]);
+    Sig.begin('wicketrush', { on: true, loadout: Sig.challengeLoadout(this.chal) });    // M22: the Special gauge, Wicket Rush rules
     this.batterP = Challenge.rushBatter(this.rules, this.chal.diff);
     this._targetRng = RNG.stream('targets');
     Fielding.clear();
@@ -63,9 +65,10 @@ const WicketRushScene = Object.assign({}, PitchScene, {
     this.bowlP = Tech.bowlStats(this.bowler, this.inn);
     BowlControls.bands = this._bands();
     TechUI.layout('bowl', this.inn, () => this.state === 'aim');
+    SigUI.layout('bowl', this.bowler, () => this.state === 'aim');
   },
-  _techBoost() { return Tech.releaseBoost(this); },
-  _techAi() { return Tech.aiCtx(this); },
+  _techBoost() { return Sig.boost(Tech.releaseBoost(this)); },
+  _techAi() { const o = Tech.aiCtx(this); o.sigmaK *= Sig.aiSigma(); return o; },
   _techMods(m) { return Tech.hitMods(m, this); },
 
   _initControls() {
@@ -206,6 +209,8 @@ const WicketRushScene = Object.assign({}, PitchScene, {
     Sound.unlock();
     Fullscreen.request();
     if (this._pauseDown(id, x, y)) return;
+    if (SigFx.blocking()) { SigFx.skip(); return; }
+    if (SigUI.down(x, y, this, () => { BowlControls.bands = this._bands(); })) return;
     BowlControls.down(id, x, y);
   },
   pointerMove(id, x, y) {
@@ -260,12 +265,16 @@ const WicketRushScene = Object.assign({}, PitchScene, {
     if (power > 0.9 && this.inn) this.inn._hardBalls = (this.inn._hardBalls || 0) + 1;
 
     // bowlP / _techBoost: the career bowler's techniques (Quick Match / career only).
+    Sig.onRelease(grade);                                      // M22: how much of an armed signature ball this release gets
+    if (Sig.read(this, grade)) { /* a perfect release reads the batter's signature shot */ }
     this.del = Bowling.release({
-      bowler: this.bowlP || this.bowler, family: this.bowler.family, typeIdx: this.typeIdx, target: this._snapped(),
+      bowler: this.bowlP || this.bowler, family: this.bowler.family, typeIdx: this.typeIdx, target: Sig.target(this._snapped()),
       grade, power, fatigue: this._fatigue(), cond: this._cond(), index: this.rules.ball, mirrorArm: Bowling.armMismatch(this.bowler, this.batterP),
       boost: this._techBoost ? this._techBoost() : null,
     }, RNG.stream('bowlAcc'));
     this.del.golden = this.golden;
+    Sig.dress(this.del);
+    if (Sig.armed('bowl', 'player')) Effects.slowMo(SIGNATURE_DATA.cutIn.slowMo.time, SIGNATURE_DATA.cutIn.slowMo.scale);
     this.release = { grade, noBall, type: this._type().id, meter: m };
     if (typeof TutorialCoach !== 'undefined') TutorialCoach.event('release', grade);
     BowlControls.meterOn = false;
@@ -331,6 +340,7 @@ const WicketRushScene = Object.assign({}, PitchScene, {
     BowlControls.update(realDt);
     if (this.paused || Dev.open || Display.isPortrait) return;
     Effects.update(dt);
+    if (SigFx.update(realDt)) return;                          // M22: the cut-in holds the game
     Stadium.update(dt);
     this.stateT += dt;
     if (this.banner) this.banner.t += dt;
@@ -413,6 +423,7 @@ const WicketRushScene = Object.assign({}, PitchScene, {
     const wicket = WicketRushRules.isWicket(key) && !res.notOut;
     if (Tech.mine(this.bowler)) Tech.bowlBallEnd(key, !this.release.noBall && key !== 'wide', wicket, runs || 0);
     TechUI.btns = [];
+    if (this.isChallenge) Sig.afterBall(this, key, { runs: runs || 0, wicket }, wicket ? key : null, false);
     const look = this._outcomeLook(res.notOut ? 'notout' : key, runs);
     if (res.notOut) look.text = T(this.release.noBall ? 'outcome.notOutNoBall' : 'outcome.notOut');
     this.outcome = Object.assign(look, {
@@ -497,7 +508,7 @@ const WicketRushScene = Object.assign({}, PitchScene, {
     this._drawSwipeHint(ctx);
     this._drawOutcome(ctx);
     Effects.drawTexts(ctx);
-    if (this.isChallenge && !this.paused) TechUI.draw(ctx);
+    if (this.isChallenge && !this.paused) { TechUI.draw(ctx); SigUI.draw(ctx); SigFx.draw(ctx); }
     if (this.paused) this._drawPause(ctx);
   },
 

@@ -194,6 +194,7 @@ const Match = {
     this.innings = [];
     this.superOvers = 0;
     if (typeof Commentary !== 'undefined') Commentary.reset();
+    if (typeof Sig !== 'undefined') Sig.begin('match', { on: o.sig !== false });     // M22: the Special gauge starts empty
     this.over = false;
     this.result = null;
     this.toss = null;
@@ -202,6 +203,8 @@ const Match = {
     const cr = RNG.stream('conditions'), Q = STADIUM_DATA.quickMatch;
     const pick = (w) => cr.weighted(Object.entries(w).map(([id, weight]) => ({ id, weight }))).id;
     this.cond = o.cond ? o.cond(cr) : { stadium: STADIUM_DATA.defaultStadium, pitch: pick(Q.pitchWeights), weather: pick(Q.weatherWeights) };
+    this.cond.stadium = Grounds.safe(this.cond.stadium);          // (M21: never a ground without its art)
+    Grounds.load(this.cond.stadium);
     if (Dev.pitch) this.cond.pitch = Dev.pitch;
     if (Dev.weather) this.cond.weather = Dev.weather;
     this.fatigue = {};
@@ -275,6 +278,7 @@ const Match = {
       superOvers: this.superOvers,
       teams: this.teams, cond: this.cond, fatigue: this.fatigue, difficulty: this.difficulty, quick: this.quick,
       career: typeof CareerMatch !== 'undefined' ? CareerMatch.ctx() : null,
+      sig: typeof Sig !== 'undefined' ? Sig.snapshot() : null,
       myxi: typeof MyXIMatch !== 'undefined' ? MyXIMatch.ctx() : null,
       innings: this.innings.map((i) => i.toJSON()),
       rng: RNG.snapshot(),
@@ -307,9 +311,12 @@ const Match = {
     this.innings = cp.innings.map((o) => Innings.fromJSON(o));
     this.teams = cp.teams || Teams.forMatch();
     this.cond = cp.cond || { stadium: STADIUM_DATA.defaultStadium, pitch: 'balanced', weather: 'clear' };
+    this.cond.stadium = Grounds.safe(this.cond.stadium);
+    Grounds.load(this.cond.stadium);
     this.fatigue = cp.fatigue || {};
     this.difficulty = cp.difficulty || 'pro';
     this.quick = cp.quick || null;
+    if (typeof Sig !== 'undefined') Sig.begin('match', cp.sig || { on: true });
     this.isCareer = !!cp.career;
     for (const inn of this.innings) { if (!inn.overBowlers) inn.overBowlers = []; if (!inn.bowlerFigs) inn.bowlerFigs = {}; }
     this.over = false;
@@ -401,6 +408,37 @@ const BatFatigue = {
 // M19 (plan 7.10): the boundary for a ground (STADIUM_DATA.boundary). Sets BATTING_DATA.field.boundaryRadius,
 // which the fours / sixes, the rope and the stands all read. Unknown ground (or none) = the usual 66 m.
 const Grounds = {
+  // M21 Job 2: a ground can be played at only when its stands and boards art is there.
+  art: {},                    // ground id -> true (both pictures found)
+  _probed: false,
+  needsArt(id) { const s = STADIUM_DATA.stadiums[id]; return !!(s && s.needsArt); },
+  ready(id) { return !!STADIUM_DATA.stadiums[id] && (!this.needsArt(id) || this.art[id] === true); },
+  safe(id) { return this.ready(id) ? id : STADIUM_DATA.defaultStadium; },
+  playable() { return STADIUM_DATA.grounds.filter((id) => this.ready(id)); },
+  // Find out which grounds have art: the build's list, or (opened straight from game/) by looking.
+  init() {
+    if (this._probed) return;
+    this._probed = true;
+    const list = typeof CONFIG !== 'undefined' ? CONFIG.GROUNDS_WITH_ART : null;
+    if (Array.isArray(list)) { for (const id of list) if (this.needsArt(id)) this.art[id] = true; return; }
+    if (typeof Image === 'undefined' || typeof ASSET_MANIFEST === 'undefined') return;
+    for (const id of STADIUM_DATA.grounds) {
+      if (!this.needsArt(id)) continue;
+      const files = Object.values(ASSET_MANIFEST.groups[STADIUM_DATA.stadiums[id].artGroup] || {}).map((e) => e.src);
+      let ok = 0;
+      for (const src of files) {
+        const img = new Image();
+        img.onload = () => { if (++ok === files.length && files.length >= 2) { this.art[id] = true; Log.add('asset', 'ground open: ' + id); } img.src = ''; };
+        img.onerror = () => {};
+        img.src = src;
+      }
+    }
+  },
+  // Bring a ground's pictures in (a promise; settles at once for the Local Oval).
+  load(id) {
+    const s = STADIUM_DATA.stadiums[id];
+    return s && s.artGroup && typeof Sprites !== 'undefined' ? Sprites.loadGroup(s.artGroup) : Promise.resolve();
+  },
   apply(id) {
     const F = BATTING_DATA.field;
     if (F.boundaryBase === undefined) F.boundaryBase = F.boundaryRadius;

@@ -42,8 +42,9 @@ const CareerPreMatchScene = {
       }
       paint();
     }
+    FirstSteps.trim(this.buttons, 'careerprematch');      // M21: a new player's extras open one at a time
     Stadium.setConditions(Match.cond);
-    Tips.show('keyMoments');                              // M20
+    if (FirstSteps.open(Save.data, 'keyMoments')) Tips.show('keyMoments');     // M20
   },
   _go() { Scenes.go(Match.startInnings()); },
   update(dt) { this._t += dt; Stadium.update(dt); },
@@ -269,7 +270,7 @@ const CareerResultScene = {
     R.text(T('career.energyNow', { n: r.energyAfter }), x + 770, 565, 26, '#ffffff', 'right', false);
     // A gear drop (M07): new item, or a duplicate turned into Coins.
     if (r.drop && this._t > 0.9) this._drawDrop(ctx, r.drop);
-    if (r.records && r.records.length && this._t > 1.2) RecordsUI.flag(r.records, cx, 195);     // M19: the record book
+    if (r.records && r.records.length && this._t > 1.2 && FirstSteps.open(Save.data, 'records')) RecordsUI.flag(r.records, cx, 195);     // M19: the record book
     // Selection Meter, filling up
     const S = CAREER_DATA.stages.find((st) => st.id === (c.promotedFrom && r.gate && r.gate.result === 'promoted' ? c.promotedFrom : c.stage)) || Career.stage(c);
     const k = Math.min(1, Math.max(0, (this._t - 0.4) / 0.8));

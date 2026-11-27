@@ -167,6 +167,94 @@ const Platform = {
     for (const id of ids) { clearTimeout(this._notifyTimers[id]); delete this._notifyTimers[id]; }
   },
 
+  // ---- files, sharing and email (M21). The only place that touches them. ----
+  _plugin(name) { return this.native() && window.Capacitor.Plugins && window.Capacitor.Plugins[name] || null; },
+
+  // The save's plain-file copy (the phone app only): Android's automatic backup carries it.
+  MIRROR_FILE: 'save_mirror.json',
+  hasSaveMirror() { return !!this._plugin('Filesystem'); },
+  writeSaveMirror(text) {
+    const FS = this._plugin('Filesystem');
+    if (!FS) return Promise.resolve(false);
+    return FS.writeFile({ path: this.MIRROR_FILE, data: text, directory: 'DATA', encoding: 'utf8' }).then(() => true).catch((e) => { Log.add('error', 'mirror write: ' + (e && e.message || e)); return false; });
+  },
+  readSaveMirror() {
+    const FS = this._plugin('Filesystem');
+    if (!FS) return Promise.resolve(null);
+    return FS.readFile({ path: this.MIRROR_FILE, directory: 'DATA', encoding: 'utf8' }).then((r) => (r && typeof r.data === 'string' ? r.data : null)).catch(() => null);
+  },
+
+  // Hand a small text file to the player: the phone's share sheet (Drive, email…), or a download.
+  // Resolves 'shared' | 'saved' | 'cancelled' | 'failed'.
+  async shareFile(name, text, title) {
+    const FS = this._plugin('Filesystem'), SH = this._plugin('Share');
+    try {
+      if (FS && SH) {
+        await FS.writeFile({ path: name, data: text, directory: 'CACHE', encoding: 'utf8' });
+        const u = await FS.getUri({ path: name, directory: 'CACHE' });
+        try { await SH.share({ title, dialogTitle: title, files: [u.uri] }); } catch (e) { if (/cancel/i.test(String(e && e.message || e))) return 'cancelled'; throw e; }
+        return 'shared';
+      }
+      if (typeof File !== 'undefined' && navigator.canShare && navigator.share && !navigator.webdriver) {
+        const f = new File([text], name, { type: 'application/json' });
+        if (navigator.canShare({ files: [f] })) {
+          try { await navigator.share({ files: [f], title }); return 'shared'; } catch (e) { if (e && e.name === 'AbortError') return 'cancelled'; }
+        }
+      }
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+      a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+      return 'saved';
+    } catch (e) { Log.add('error', 'share: ' + (e && e.message || e)); return 'failed'; }
+  },
+
+  // Let the player pick one file; resolves its text, or null if they backed out.
+  // (Tests set Platform._pickStub to a function returning the text.)
+  pickTextFile() {
+    if (this._pickStub) return Promise.resolve(this._pickStub());
+    return new Promise((done) => {
+      const inp = document.createElement('input');
+      inp.type = 'file'; inp.accept = '.json,application/json,text/plain,*/*';
+      inp.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+      let finished = false;
+      const end = (v) => { if (finished) return; finished = true; inp.remove(); done(v); };
+      inp.addEventListener('change', () => {
+        const f = inp.files && inp.files[0];
+        if (!f) { end(null); return; }
+        if (f.size > 20 * 1024 * 1024) { end(''); return; }        // far too big to be a save
+        const rd = new FileReader();
+        rd.onload = () => end(String(rd.result || ''));
+        rd.onerror = () => end('');
+        rd.readAsText(f);
+      });
+      inp.addEventListener('cancel', () => end(null));
+      document.body.appendChild(inp);
+      inp.click();
+    });
+  },
+
+  // Open the phone's email app with a draft. Nothing is sent unless the player presses send.
+  email(to, subject, body) {
+    const url = 'mailto:' + to + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
+    this.lastEmail = { to, subject, body };
+    if (navigator.webdriver) return true;                 // automated tests: no email app to open
+    try { window.location.href = url; return true; } catch (e) { Log.add('error', 'email: ' + e); return false; }
+  },
+
+  // The phone, as its browser describes it (model and Android / iOS version). Read only when
+  // the player asks to report a problem.
+  deviceLabel() {
+    const ua = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
+    let m = ua.match(/Android ([\d.]+);\s*([^;)]+?)(?:\s+Build\/[^;)]*)?[;)]/);
+    if (m) return m[2].trim() + ' (Android ' + m[1] + ')';
+    m = ua.match(/(iPhone|iPad|iPod)[^)]*OS ([\d_]+)/);
+    if (m) return m[1] + ' (iOS ' + m[2].replace(/_/g, '.') + ')';
+    m = ua.match(/\(([^)]+)\)/);
+    return m ? m[1] : 'unknown';
+  },
+
   // Plan 6.4: light on Good, stronger on Perfect, pulse on a wicket.
   haptic(kind) {
     if (!this.hapticsOn) return;

@@ -21,6 +21,8 @@ const Stadium = {
 
   setConditions(c) {
     this.cond = Object.assign({ stadium: STADIUM_DATA.defaultStadium, pitch: 'balanced', weather: 'clear' }, c || {});
+    this.cond.stadium = Grounds.safe(this.cond.stadium);          // (M21: a ground without art never draws)
+    Grounds.load(this.cond.stadium);
     // M19 (plan 7.10): each ground has its own boundary (STADIUM_DATA.boundary, metres). Everything that
     // reads BATTING_DATA.field.boundaryRadius (fours / sixes, the rope, the stands) follows it.
     Grounds.apply(this.cond.stadium);

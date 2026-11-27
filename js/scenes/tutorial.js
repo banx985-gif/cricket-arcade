@@ -23,7 +23,7 @@ const WelcomePanel = {
     b.add(() => T('welcome.flash', { s: onOff(st().reduceFlash) }), Rr, 550, W, 96, () => { Save.setSetting('reduceFlash', !st().reduceFlash); }, { size: 24, color: '#e9eef5' });
     b.add(() => T('welcome.haptics', { s: onOff(GameSettings.get('haptics')) }), L, 660, W, 96, () => { const v = !GameSettings.get('haptics'); Save.setSetting('haptics', v); if (v) Platform.haptic('strong'); }, { size: 26, color: '#e9eef5' });
     b.add(() => T('welcome.shake', { s: onOff(GameSettings.get('shake')) }), Rr, 660, W, 96, () => { Save.setSetting('shake', !GameSettings.get('shake')); }, { size: 26, color: '#e9eef5' });
-    b.add('welcome.start', cx + 20, 820, 420, 120, () => { Tutorial.setStep(Save.data, 'create'); Save.write(); done(); Scenes.go('careercreate', { slot: 1 }); }, { size: 44, color: '#9cff6a' });
+    b.add('welcome.start', cx + 20, 820, 420, 120, () => { Tutorial.setStep(Save.data, 'create'); FirstSteps.begin(Save.data); Save.write(); done(); Scenes.go('careercreate', { slot: 1 }); }, { size: 44, color: '#9cff6a' });
     b.add('welcome.skip', cx - 460, 850, 420, 96, () => { Tutorial.skip(Save.data); Save.write(); done(); }, { size: 26, color: '#e9eef5' });
   },
   draw(ctx) {
@@ -60,6 +60,7 @@ const TutorialCoach = {
     if (name === 'pick' && st.id === 'pick') this._advance();
     if (name === 'release' && st.id === 'release' && (data === 'good' || data === 'perfect')) this._advance();
     if (name === 'swipe' && st.id === 'swipe') this._advance();
+    if (name === 'special' && st.id === 'special') { Effects.text(T('tut.specialWow'), CONFIG.LOGICAL_W / 2, 250, '#ff9de1', 90, { life: 2.2 }); this._advance(); }
   },
   // A batting ball is over: { shot, grade, key, runs, boundary }
   ballEnd(o) {
@@ -76,6 +77,12 @@ const TutorialCoach = {
   // Polled every frame: the aim steps.
   _poll(scene) {
     const st = this.step();
+    // M22: the signature-shot step: your batter has the first shot and the gauge is filled for you
+    if (st && st.id === 'special' && typeof Sig !== 'undefined' && Sig.enabled() && scene.batterP && !Sig.armed()) {
+      if (!scene.batterP.sig) scene.batterP.sig = { bat: SIGNATURE_DATA.starter.bat };
+      if (!Sig.full('player')) Sig.st.g.player = SIGNATURE_DATA.gauge.max;
+      if (!SigUI.btn) SigUI.layout('bat', scene.batterP, () => scene.state === 'ready' || scene.state === 'runup');
+    }
     if (!st || st.id !== 'aim') return;
     if (this.kind === 'bat' && BatControls.aim().active) this._advance();
     if (this.kind === 'bowl' && scene.aim) {
@@ -95,6 +102,7 @@ const TutorialCoach = {
       case 'bowl': return BowlControls.bowl;
       case 'reticle': return BowlControls.home;
       case 'swipe': return { x: CONFIG.LOGICAL_W / 2, y: s.top + 262 };
+      case 'special': return SigUI.btn;
     }
     return null;
   },
@@ -250,7 +258,7 @@ const TutorialScene = {
       const rows = [[T('tut.xp'), '+' + m.xp], [T('tut.coinsRow'), '+' + m.coins], [T('career.selection'), '+' + m.selection]];
       if (m.level) rows.push([T('tut.levelUp'), T('career.levelN', { n: m.level })]);
       rows.forEach(([k, v], i) => { R.text(k, cx - 300, 340 + i * 80, 34, '#b8c6d6', 'left', false); R.text(v, cx + 300, 340 + i * 80, 40, '#ffffff', 'right'); });
-      R.text(T('tut.quickUnlocked'), cx, 720, 30, '#ffd23f');
+      if (Modes.unlocked(Save.data, 'quickmatch')) R.text(T('tut.quickUnlocked'), cx, 720, 30, '#ffd23f');     // (M21: a new player's Quick Match opens a little later)
     } else if (p === 'replayDone') lines('tut.replayDoneText');
     this.buttons.draw();
   },

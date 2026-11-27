@@ -100,7 +100,7 @@ const MyXI = {
       for (const k of R.stats) stats[k] = Math.min(99, R.base + R.boost);
       if (!R.family) for (const k of PLAYER_DATA.stats.bowling) stats[k] = Math.max(20, R.base - 30);
       return { id: e.id, kind: 'recruit', name: R.name, short: this._short(R.name), role: R.role, keeper: !!R.keeper, family: R.family,
-        leftHanded: false, origin: R.origin, stats, tags: R.tags.slice() };
+        leftHanded: false, origin: R.origin, stats, tags: R.tags.slice(), sig: R.sig || null };
     }
     return Object.assign({}, e, { stats: Object.assign({}, e.stats), tags: (e.tags || []).slice() });
   },
@@ -115,6 +115,21 @@ const MyXI = {
     return { ok: false, reason: 'noGear' };       // My XI has no gear screen for other players either (v1.0)
   },
 
+  // M22: the signature moves a My XI player carries: a Legacy Player keeps the pair they retired with
+  // (and its levels), a rival their own, a secret squad's recruit the squad's funny one.
+  sigOf(save, v) {
+    if (!v || typeof SIGNATURE_DATA === 'undefined') return null;
+    const M = SIGNATURE_DATA.moves;
+    if (v.kind === 'legacy') {
+      const s = v.snap && v.snap.sig, st = SIGNATURE_DATA.starter;
+      const sig = { bat: (s && M[s.bat] && s.bat) || st.bat };
+      if (v.family) sig.bowl = (s && M[s.bowl] && s.bowl) || st.bowl;
+      return { sig, lv: (s && s.lv) || {} };
+    }
+    if (v.kind === 'rival') { const id = SIGNATURE_DATA.rivalMoves[v.rival], m = M[id]; return m && (m.kind === 'bat' || v.family) ? { sig: { [m.kind]: id }, lv: {} } : null; }
+    if (v.kind === 'recruit' && v.sig) return { sig: Object.assign({}, v.sig), lv: {} };
+    return null;
+  },
   // ---- rival recruits (plan 14.3): every rival beaten in a career, once ----
   recruitable(save) {
     const club = this.club(save), beat = (save.collection && save.collection.rivals) || {};
@@ -255,6 +270,8 @@ const MyXI = {
       const e = { id: 'player' + (i + 1), no: i + 1, name: v.name, short: v.short, role: v.role, keeper: id === L.keeper, family: v.family,
         leftHanded: v.leftHanded, leftArm: !!v.leftArm || v.bowlHand === 'left', stats, baseStats: Object.assign({}, stats), owner: id, kind: v.kind };
       if (perks) e.perks = perks;
+      const sg = this.sigOf(save, v);                              // M22: their own signature shot / ball
+      if (sg) { e.sig = sg.sig; e.sigLv = sg.lv; }
       e.overall = Teams.overall(e);
       return e;
     });
@@ -497,7 +514,7 @@ const MyXIMatch = {
     Match.start(fx.fmt, {
       seed: fx.seed, myxi: true, difficulty: Difficulty.forMyXI(save),
       teams: () => this.teams(save, fx),
-      cond: (cr) => ({ stadium: STADIUM_DATA.stadiums[club.stadium] ? club.stadium : STADIUM_DATA.defaultStadium,
+      cond: (cr) => ({ stadium: Grounds.safe(club.stadium),
         pitch: cr.pick(Object.keys(STADIUM_DATA.pitchTypes)), weather: cr.pick(Object.keys(STADIUM_DATA.weather)) }),
     });
     this.beginTech(save);

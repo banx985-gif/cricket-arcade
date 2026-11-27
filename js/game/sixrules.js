@@ -57,7 +57,10 @@ const SixRules = {
     const mem = six.memory;
     if (mem && mem.lastDir !== null && Math.abs(dirDeg - mem.lastDir) < D.repeat.withinDeg) k *= D.repeat.k;   // same spot again
     k *= 1 + (rng ? rng.range(-1, 1) : 0) * D.spread;
-    if (grade !== 'perfect') return { speedK: Math.min(k, D.notPerfectCap / (powerMult || 1)), loftAdd: D.goodLoftAdd };   // only a perfect one clears the rope; good = flatter, into the deep
+    // M22: a carrying signature shot goes further, and even a good (not perfect) one may clear the rope
+    const sg = six.sig || null;
+    if (sg) k *= sg.speed;
+    if (grade !== 'perfect') return { speedK: Math.min(k, D.notPerfectCap * (sg ? sg.cap : 1) / (powerMult || 1)), loftAdd: sg ? D.goodLoftAdd * (1 - sg.flat) : D.goodLoftAdd };   // only a perfect one clears the rope; good = flatter, into the deep
     return { speedK: k, loftAdd: 0 };
   },
 

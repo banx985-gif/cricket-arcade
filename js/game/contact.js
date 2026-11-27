@@ -73,6 +73,8 @@ const Contact = {
     if (o.shotId !== 'defend' && o.ball.y > 1.15) loftDeg += DIR.highBallExtraLoft;
     loftDeg += rng.range(-2, 2);
     loftDeg = Math.max(0, loftDeg);
+    // M22: a signature shot brings the launch angle into its own range (k = how far: timing).
+    if (m.sigLoft && o.shotId !== 'defend') loftDeg += (Math.max(m.sigLoft.r[0], Math.min(m.sigLoft.r[1], loftDeg)) - loftDeg) * m.sigLoft.k;
 
     let speed = S.speed[m.speedGrade || grade] * rng.range(0.97, 1.03) * (m.power || 1);
     // M15 Job 3b: in real matches a lofted hit only clears the rope when everything is right

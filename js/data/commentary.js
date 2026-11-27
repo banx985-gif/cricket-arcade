@@ -8,7 +8,8 @@ const COMM_DATA = {
   hold: 2.3,                   // seconds a line stays up (the next line in the queue follows)
   holdShort: 1.4,              // ... when another line is waiting
   fade: 0.25,                  // fade in / out (seconds)
-  maxQueue: 3,                 // result line + up to two follow-ups (milestone, situation)
+  maxQueue: 3,
+  sigOwn: 3, sigOwnChance: 0.6,   // M22: each signature move has this many lines of its own; how often one is used when it is fired                 // result line + up to two follow-ups (milestone, situation)
   crowd: { chance: 0.35 },     // M19: your side's boundary / wicket: how often the home crowd line is heard (origins' crowdLines)
 
   // What a ball can be called (all need comm.<kind>.1..8).

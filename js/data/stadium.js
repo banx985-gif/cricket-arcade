@@ -92,3 +92,18 @@ const STADIUM_DATA = {
     weatherWeights: { clear: 50, overcast: 20, windy: 15, hotDry: 15 },
   },
 };
+
+// M21 Job 2: the other grounds. Each uses the Local Oval's layout with its own stands and boards
+// pictures (assets/stadiums/<id>/<id>_stands.png and <id>_boards.png: the whole picture is used, its
+// bottom edge is the fence). Until BOTH pictures are filed the ground shows as COMING SOON and can't
+// be played at (game/match.js Grounds); it opens by itself once they are there.
+STADIUM_DATA.grounds = Object.keys(STADIUM_DATA.boundary);
+for (const id of STADIUM_DATA.grounds) {
+  if (STADIUM_DATA.stadiums[id]) continue;
+  const base = STADIUM_DATA.stadiums[STADIUM_DATA.defaultStadium];
+  STADIUM_DATA.stadiums[id] = Object.assign({}, base, {
+    nameKey: 'stadium.' + id, needsArt: true, artGroup: 'ground-' + id,
+    stands: Object.assign({}, base.stands, { id: 'stands_' + id, crop: null }),
+    boards: Object.assign({}, base.boards, { id: 'boards_' + id, crop: null }),
+  });
+}

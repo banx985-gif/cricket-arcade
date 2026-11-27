@@ -33,7 +33,7 @@ const MatchBowlScene = Object.assign({}, WicketRushScene, {
     this._startBall();
   },
 
-  exit() { BowlControls.reset(); BowlerPicker.hide(); ThrowMeter.stop(); DiveMoment.stop(); Fielding.clear(); TechUI.btns = []; },
+  exit() { BowlControls.reset(); BowlerPicker.hide(); ThrowMeter.stop(); DiveMoment.stop(); Fielding.clear(); TechUI.btns = []; SigUI.clear(); },
 
   // ---- career techniques (game/techniques.js) ----
   // Release bands with the bowler's stats for this ball, then the techniques.
@@ -47,11 +47,14 @@ const MatchBowlScene = Object.assign({}, WicketRushScene, {
     this.bowlP = Tech.bowlStats(this.bowler, this.inn);
     BowlControls.bands = this._bands();
     TechUI.layout('bowl', this.inn, () => this.state === 'aim');
+    SigUI.layout('bowl', this.bowler, () => this.state === 'aim' && !BowlerPicker.open);
+    // M22: the computer's batter may fire a signature shot at you (the warning shows before you bowl)
+    if (!this._sigAsked) { this._sigAsked = true; Sig.aiTry(this, 'bat', this.batterP); }
     if (MyXIMatch.on) TacticBar.layout('bowl'); else TacticBar.btns = [];    // My XI: between-over calls (M10)
   },
-  _techBoost() { return Tech.releaseBoost(this); },
+  _techBoost() { return Sig.boost(Tech.releaseBoost(this)); },
   // The AI batter against you: your techniques, then the difficulty (a Rookie AI makes more mistakes).
-  _techAi() { const o = Tech.aiCtx(this); o.sigmaK *= Difficulty.k('aiSigma'); o.readK /= Difficulty.k('aiRead'); return o; },
+  _techAi() { const o = Tech.aiCtx(this); o.sigmaK *= Difficulty.k('aiSigma') * Sig.aiSigma(); o.readK /= Difficulty.k('aiRead'); return o; },
   _techMods(m) { return Tech.hitMods(m, this); },
 
   _layout() {
@@ -155,7 +158,9 @@ const MatchBowlScene = Object.assign({}, WicketRushScene, {
       h.throwPending = { from, ready, t0 };
       h.running = new Running(Infinity, { safe: pf.returnT, tight: ok.returnT }, Duel.runTimeMult(this.batterP));
       const expect = ok.t1 + MATCH_DATA.throw.keeperDelay * MATCH_DATA.aiRunning.expectKeeper;
-      const want = Running.aiPlan(expect, RNG.stream('ai'), h.running.runTime);
+      let want = Running.aiPlan(expect, RNG.stream('ai'), h.running.runTime);
+      const cap = Sig.maxRuns();                               // M22: Iron Wall
+      if (cap !== null) want = Math.min(want, cap);
       for (let i = 0; i < want; i++) h.running.run(0);
     }
   },
@@ -213,6 +218,8 @@ const MatchBowlScene = Object.assign({}, WicketRushScene, {
     if (this._pauseDown(id, x, y)) return;
     if (BowlerPicker.down(id, x, y)) return;
     if (DiveMoment.down(id, x, y)) return;
+    if (SigFx.blocking()) { SigFx.skip(); return; }
+    if (!ThrowMeter.active && SigUI.down(x, y, this, () => { BowlControls.bands = this._bands(); })) return;
     if (!ThrowMeter.active && TechUI.down(id, x, y, () => { BowlControls.bands = this._bands(); })) return;
     if (MyXIMatch.on && !BowlerPicker.open && !ThrowMeter.active && TacticBar.down(x, y)) return;
     if (ThrowMeter.active) {
@@ -244,6 +251,7 @@ const MatchBowlScene = Object.assign({}, WicketRushScene, {
     if (BowlerPicker.keyDown(code)) return;
     if (DiveMoment.active && (code === 'ArrowLeft' || code === 'ArrowRight' || code === 'KeyA' || code === 'KeyD')) { DiveMoment.swipe(code === 'ArrowLeft' || code === 'KeyA' ? -1 : 1); return; }
     if (ThrowMeter.active && (code === 'Space' || code === 'KeyT' || code === 'Enter')) { ThrowMeter.tap(); return; }
+    if (code === 'KeyF') { SigUI.key(this); return; }
     BowlControls.keyDown(code);
   },
 
@@ -253,6 +261,7 @@ const MatchBowlScene = Object.assign({}, WicketRushScene, {
     MatchupCard.update(realDt);
     if (this.paused || Dev.open || Display.isPortrait) return;
     Effects.update(dt);
+    if (SigFx.update(realDt)) return;                          // M22: the cut-in holds the game
     Commentary.update(dt);
     Stadium.update(dt);
     Tech.update(realDt);
@@ -368,6 +377,8 @@ const MatchBowlScene = Object.assign({}, WicketRushScene, {
     if (res.overDone || inn.ended) Match.overDone(inn);
     if (Tech.mine(this.bowler)) Tech.bowlBallEnd(key, kind === 'legal', !!res.wicket, res.runs);
     TechUI.btns = [];
+    Sig.afterBall(this, key, res, wicket, false);
+    this._sigAsked = false;
     this.extraKind = null;
     MatchBatScene._showBallResult.call(this, key, res, batRuns, wicket, false);
     BowlControls.enabled = false;
@@ -380,10 +391,11 @@ const MatchBowlScene = Object.assign({}, WicketRushScene, {
     ThrowMeter.draw(ctx);
     DiveMoment.draw(ctx);
     MatchBatScene._drawFlashMarker.call(this, ctx);
-    if (!BowlerPicker.open && !ThrowMeter.active && !DiveMoment.active) TechUI.draw(ctx);
+    if (!BowlerPicker.open && !ThrowMeter.active && !DiveMoment.active) { TechUI.draw(ctx); SigUI.draw(ctx); }
     if (MyXIMatch.on && !BowlerPicker.open && !ThrowMeter.active) TacticBar.draw(ctx);
     if (MissionMatch.on && !BowlerPicker.open) { if (MissionMatch.m.tutorial) TutorialCoach.draw(ctx, this); else MissionHud.draw(ctx, this); }
     BowlerPicker.draw(ctx);
+    SigFx.draw(ctx);
   },
 
   _drawHud(ctx) {

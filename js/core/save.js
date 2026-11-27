@@ -16,7 +16,7 @@
 //   * build / content / save-schema versions are recorded separately
 
 const Save = {
-  KEYS: { main: 'global', backup: 'global.backup', resume: 'resume', legacy: 'profile', career: (n) => 'career.' + n },
+  KEYS: { main: 'global', backup: 'global.backup', resume: 'resume', legacy: 'profile', preimport: 'preimport', career: (n) => 'career.' + n },
   CAREER_SLOTS: 3,
   data: null,
   recovered: null,          // null | 'backup' | 'fresh' — what happened at load
@@ -137,6 +137,30 @@ const Save = {
       this.recovered = doc ? 'backup' : 'fresh';
     }
     if (!doc && main === null && legacy !== null) doc = this._parse(legacy);   // old M01–M03 save
+    // M21: a save file was imported last time. If the game can't read anything now, the save from
+    // before the import comes back; once the new one has loaded cleanly, the old copy is dropped.
+    const pre = await Store.get(this.KEYS.preimport);
+    if (pre !== null && pre !== undefined && !this._importing) {
+      const chk = (this.recovered === 'fresh') ? this.checkImport(pre) : null;
+      if (chk && chk.ok) {
+        await Store.setMany(this._entries(chk.bundle));
+        doc = this._parse(await Store.get(this.KEYS.main)) || doc;
+        this.recovered = 'preimport';
+        Log.add('save', 'unreadable after an import: the old save is back');
+      }
+      if (this.recovered === null || this.recovered === 'preimport') await Store.remove(this.KEYS.preimport);
+    }
+    // M21: a fresh install whose data came back from the phone's backup (the mirror file).
+    if (!doc && main === null && typeof Platform !== 'undefined' && Platform.readSaveMirror) {
+      let mirror = null;
+      try { mirror = await Platform.readSaveMirror(); } catch (e) { mirror = null; }
+      const chk = mirror ? this.checkImport(mirror) : null;
+      if (chk && chk.ok) {
+        await Store.setMany(this._entries(chk.bundle));
+        doc = this._parse(await Store.get(this.KEYS.main));
+        if (doc) { this.restoredFromMirror = true; Log.add('save', 'restored from the phone backup copy'); }
+      }
+    }
     if (!doc) doc = this.defaults();
     this.existedContent = main !== null && doc.meta ? doc.meta.content : null;   // (M13: a save from before the free intro)
     this.data = doc;
@@ -192,6 +216,7 @@ const Save = {
     }
     const ok = await Store.setMany(entries);
     if (ok) this.data.meta = next.meta;
+    if (ok) this._mirrorSoon();
     Log.add('save', 'write #' + next.meta.writes + (ok ? '' : ' FAILED'));
     return ok;
   },
@@ -256,9 +281,104 @@ const Save = {
   },
   clearResume() { return Store.remove(this.KEYS.resume); },
 
+  // ---------------------------------------------------------------- export / import (M21 Job 1)
+  // One file holds everything the player has earned: the global save and the three careers.
+  // The Full Game Unlock is NOT in it (that comes back from the store's RESTORE).
+  //   exportText()        -> the file's text
+  //   checkImport(text)   -> { ok, problems, bundle }   nothing is changed
+  //   importBundle(b)     -> { ok, reason }             the old save is kept under 'preimport'
+  //                          until the new one has loaded cleanly at the next start-up
+  EXPORT_FORMAT: 'cricket-legends-save',
+  EXPORT_V: 1,
+  MIRROR_V: 1,
+  _sum(str) {                 // small checksum (FNV-1a): spots a cut-off or edited file
+    let h = 0x811c9dc5;
+    for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+    return h.toString(16);
+  },
+  async _bundle() {
+    const careers = [];
+    for (let n = 1; n <= this.CAREER_SLOTS; n++) careers.push(await this.loadCareer(n));
+    const data = { global: JSON.parse(JSON.stringify(this.data)), careers };
+    return { format: this.EXPORT_FORMAT, v: this.EXPORT_V, exportedAt: new Date().toISOString(),
+      build: CONFIG.BUILD_VERSION, sum: this._sum(JSON.stringify(data)), data };
+  },
+  async exportText() { return JSON.stringify(await this._bundle()); },
+  exportName() { return 'cricket-legends-save-' + new Date().toISOString().slice(0, 10) + '.json'; },
+
+  checkImport(text) {
+    const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
+    let b = null;
+    try { b = typeof text === 'string' ? JSON.parse(text) : text; } catch (e) { return { ok: false, problems: ['not a save file'], bundle: null }; }
+    const p = [];
+    if (!isObj(b) || b.format !== this.EXPORT_FORMAT) return { ok: false, problems: ['not a save file'], bundle: null };
+    if (typeof b.v !== 'number' || b.v > this.EXPORT_V) p.push('file is from a newer version');
+    if (!isObj(b.data) || !isObj(b.data.global)) p.push('save data missing');
+    else {
+      if (b.sum !== this._sum(JSON.stringify(b.data))) p.push('file is damaged');
+      let g = null;
+      try { g = this.migrate(JSON.parse(JSON.stringify(b.data.global))); } catch (e) { p.push('save data unreadable'); }
+      if (g) for (const q of this.validate(g)) p.push(q);
+      const cs = b.data.careers;
+      if (!Array.isArray(cs) || cs.length !== this.CAREER_SLOTS) p.push('careers invalid');
+      else cs.forEach((c, i) => {
+        const sum = g && Array.isArray(g.careerSlots) ? g.careerSlots[i] : null;
+        if (c !== null && !isObj(c)) p.push('career ' + (i + 1) + ' invalid');
+        if (!!c !== !!sum) p.push('career ' + (i + 1) + ' does not match its summary');
+      });
+    }
+    return { ok: p.length === 0, problems: p, bundle: p.length === 0 ? b : null };
+  },
+
+  _entries(bundle) {
+    const e = { [this.KEYS.main]: JSON.stringify(this.migrate(JSON.parse(JSON.stringify(bundle.data.global)))),
+      [this.KEYS.backup]: undefined, [this.KEYS.resume]: undefined };
+    bundle.data.careers.forEach((c, i) => { e[this.KEYS.career(i + 1)] = c ? JSON.stringify(c) : undefined; });
+    return e;
+  },
+  async importBundle(bundle) {
+    const chk = this.checkImport(bundle);
+    if (!chk.ok) return { ok: false, reason: chk.problems.join('; ') };
+    await this._queue;                                     // let any save in flight finish first
+    const old = JSON.stringify(await this._bundle());      // the save being replaced: kept, never lost
+    if (!(await Store.set(this.KEYS.preimport, old))) return { ok: false, reason: 'could not keep the old save' };
+    const ok = await Store.setMany(this._entries(chk.bundle));
+    let loaded = false;
+    this._importing = true;                                // (the old copy stays until the next start-up)
+    if (ok) { try { await this.load(); loaded = this.recovered === null; } catch (e) { loaded = false; } }
+    this._importing = false;
+    if (!loaded) { await this.undoImport(); return { ok: false, reason: 'the new save did not load' }; }
+    Log.add('save', 'imported a save file');
+    return { ok: true };
+  },
+  // Put back the save from before the last import (also offered if the game can't read its save at start-up).
+  async undoImport() {
+    const raw = await Store.get(this.KEYS.preimport);
+    const chk = raw ? this.checkImport(raw) : { ok: false };
+    if (!chk.ok) return false;
+    await Store.setMany(this._entries(chk.bundle));
+    await Store.remove(this.KEYS.preimport);
+    await this.load();
+    Log.add('save', 'import undone: old save is back');
+    return true;
+  },
+
+  // The phone app also keeps a plain copy of the save as a file (Platform.writeSaveMirror), because
+  // Android's automatic backup is sure to carry files. Written a moment after a save, and on leaving.
+  _mirrorT: null,
+  _mirrorOn() { return typeof Platform !== 'undefined' && !!Platform.hasSaveMirror && Platform.hasSaveMirror(); },
+  _mirrorSoon() {
+    if (!this._mirrorOn() || this._mirrorT) return;
+    this._mirrorT = setTimeout(() => { this._mirrorT = null; this.mirrorNow(); }, 4000);
+  },
+  async mirrorNow() {
+    if (!this._mirrorOn() || !this.data) return false;
+    try { return await Platform.writeSaveMirror(await this.exportText()); } catch (e) { Log.add('error', 'mirror: ' + e); return false; }
+  },
+
   // ---------------------------------------------------------------- reset
   async wipe() {
-    const keys = [this.KEYS.main, this.KEYS.backup, this.KEYS.resume, this.KEYS.legacy];
+    const keys = [this.KEYS.main, this.KEYS.backup, this.KEYS.resume, this.KEYS.legacy, this.KEYS.preimport];
     for (let n = 1; n <= this.CAREER_SLOTS; n++) keys.push(this.KEYS.career(n));
     const entries = {};
     for (const k of keys) entries[k] = undefined;

@@ -181,6 +181,7 @@ const CareerGearScene = {
     const evo = this.pick && Gear.owns(Save.data, this.pick) ? Gear.evoStatus(Save.data, this.pick, c) : null;
     if (evo && !evo.done) b.add('gear.evolve', rx + 40, s.bottom - 252, 560, 100, () => this._evolve(), { size: 38, color: '#d7a6ff', disabled: () => !(Gear.evoStatus(Save.data, this.pick, c) || {}).ready }).tag = 'evolve';
     b.add(() => this._equipLabel(), rx + 40, s.bottom - 132, 560, 112, () => this._equip(), { size: 44, color: '#9cff6a', disabled: () => !this._canEquip() }).tag = 'equip';
+    FirstSteps.trim(b, 'careergear');              // M21: SHOP and COLLECTION open a little later for a new player
   },
   _rx() { return Math.min(Display.safe.right, CONFIG.LOGICAL_W + 60) - 660; },
   _canEquip() {
@@ -518,12 +519,14 @@ const CollectionScene = {
       b.add(() => '›', s.right - 110, 560, 90, 130, () => { this.page = (this.page + 1) % pages; this.sel = null; this._layout(); }, { size: 50, color: '#e9eef5' });
     }
   },
-  TABS: ['gear', 'techniques', 'coaches', 'rivals', 'stadiums', 'trophies', 'secrets'],
+  TABS: ['gear', 'techniques', 'moves', 'coaches', 'rivals', 'stadiums', 'trophies', 'secrets'],     // (M22: 'moves' = signature moves)
   ROWS: 5, page: 0,
   _ids() {
     switch (this.tab) {
       case 'gear': return EQUIPMENT_DATA.items.map((it) => it.id);
       case 'techniques': return Object.keys(SKILL_TREE_DATA.techniques);
+      // M22: the 16 signature moves; a secret squad's move joins once it is found
+      case 'moves': return Object.keys(SIGNATURE_DATA.moves).filter((id) => !SIGNATURE_DATA.moves[id].secret || CareerSig.discovered(Save.data, id) || (Save.data.sigSecrets && Save.data.sigSecrets[id]));
       case 'coaches': return COACH_DATA.coaches.map((k) => k.id);
       case 'rivals': return EVENT_DATA.rivals.map((r) => r.id);
       case 'stadiums': return MYXI_DATA.stadiums.map((g) => g.id);
@@ -536,6 +539,7 @@ const CollectionScene = {
     switch (this.tab) {
       case 'gear': return Gear.owns(S, id);
       case 'techniques': return SkillTree.discovered(S, id);
+      case 'moves': return CareerSig.discovered(S, id);
       case 'coaches': return Coaches.unlocked(S, id);
       case 'rivals': return Rivals.beatenOnAccount(S, id);
       case 'stadiums': { const g = MYXI_DATA.stadiums.find((x) => x.id === id), club = MyXI.club(S); return !!(g.start || (club && club.stadiums.includes(id))); }
@@ -549,7 +553,7 @@ const CollectionScene = {
     switch (this.tab) {
       case 'coaches': { const k = Coaches.coach(id); return { art: k.art, name: T('coach.' + id), hint: k.hidden ? T('coach.hiddenHint') : T('coach.unlock.' + (k.unlock.stage ? 'stage' : k.unlock), { n: k.unlock.stage }), status: T('collection.coachLevel', { l: Coaches.level(S, id) }) }; }
       case 'rivals': { const r = Rivals.rival(id); return { art: r.art, name: T('rival.' + id), hint: T('collection.rivalHint'), status: T('collection.rivalBeaten', { d: S.collection.rivals[id] }) }; }
-      case 'stadiums': { const g = MYXI_DATA.stadiums.find((x) => x.id === id); return { art: g.art, name: T('stadium.' + id), hint: T('collection.stadiumHint'), status: T('collection.stadiumOwned') }; }
+      case 'stadiums': { const g = MYXI_DATA.stadiums.find((x) => x.id === id); return { art: g.art, name: T('stadium.' + id), hint: T(Grounds.ready(id) ? 'collection.stadiumHint' : 'collection.stadiumSoon'), status: T(Grounds.ready(id) ? 'collection.stadiumOwned' : 'collection.stadiumSoon') }; }
       case 'trophies': { const t = TROPHY_DATA.list.find((x) => x.id === id); return { art: t.art, name: T('trophy.' + id), hint: T('trophy.' + id + '.how'), status: T('collection.trophyWon') }; }
       default: { const a = Achievements.def(id); return { art: ACHIEVEMENT_DATA.tiers[a.tier], name: T('ach.' + id), hint: T('ach.hiddenHint'), status: T('ach.' + id + '.desc') }; }
     }
@@ -593,6 +597,12 @@ const CollectionScene = {
         R.roundRect(k.x, k.y, k.w, k.h, 16, picked ? 'rgba(50,70,100,0.96)' : got ? 'rgba(14,28,48,0.92)' : 'rgba(6,12,22,0.85)', picked ? '#ffffff' : got ? Gear.rarity(it).colour : 'rgba(255,255,255,0.15)', 3);
         if (got) GearUI.framed(it, k.x + k.w / 2, k.y + k.h / 2, k.w - 12, k.h - 12);
         else { GearUI.art(it, k.x + k.w / 2, k.y + k.h / 2, k.w * 0.7, { silhouette: true }); R.text('?', k.x + k.w - 22, k.y + 24, 26, '#56657a'); }
+      } else if (this.tab === 'moves') {
+        // M22: a signature move: its emblem in its colour, or a grey silhouette with a ?
+        const m = SIGNATURE_DATA.moves[k.id];
+        R.roundRect(k.x, k.y, k.w, k.h, 16, picked ? 'rgba(50,70,100,0.96)' : got ? 'rgba(14,28,48,0.92)' : 'rgba(6,12,22,0.85)', picked ? '#ffffff' : got ? m.colour : 'rgba(255,255,255,0.15)', 3);
+        SigFx.icon(ctx, m, k.x + k.w / 2, k.y + k.h / 2, Math.min(k.w, k.h) * 0.3, got);
+        if (!got) R.text('?', k.x + k.w - 22, k.y + 24, 26, '#56657a');
       } else if (this.tab !== 'techniques') {
         const o = this._simple(k.id);
         R.roundRect(k.x, k.y, k.w, k.h, 16, picked ? 'rgba(50,70,100,0.96)' : got ? 'rgba(14,28,48,0.92)' : 'rgba(6,12,22,0.85)', picked ? '#ffffff' : got ? '#ffd23f' : 'rgba(255,255,255,0.15)', 3);
@@ -635,6 +645,12 @@ const CollectionScene = {
       } else {
         R.text(T('collection.hintLabel') + ' ' + this._hint(it), x + 200, y + 124, 22, '#ffe28a', 'left', false);
       }
+    } else if (this.tab === 'moves') {
+      const m = SIGNATURE_DATA.moves[id], lv = CareerSig.bestLevel(Save.data, id);
+      SigFx.icon(ctx, m, x + 100, y + h / 2, 60, got);
+      R.text(got ? T('sig.' + id) : T('collection.unknown'), x + 200, y + 44, 34, got ? '#ffffff' : '#8a96a3', 'left', true, w - 240);
+      R.text(T('sig.kind.' + m.kind) + (got && lv ? ' · ' + T('sig.level.' + lv) : ''), x + 200, y + 88, 20, got ? m.colour : '#8a96a3', 'left', false, w - 240);
+      R.text(got ? T('sig.' + id + '.desc') : T('collection.hintLabel') + ' ' + CareerSigScene._clue(id), x + 200, y + 130, 22, got ? '#e9eef5' : '#ffe28a', 'left', false, w - 240);
     } else if (this.tab !== 'techniques') {
       const o = this._simple(id);
       if (got) Sprites.ui(o.art, x + 100, y + h / 2, 160, 160);

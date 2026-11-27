@@ -37,10 +37,14 @@ const QuickMatchScene = {
     b.clear();
     this.tiles = [];
     b.add('gear.back', s.left + 20, s.top + 16, 200, 96, () => Scenes.go('title'), { size: 32, color: '#e9eef5' });
+    // M22: signature moves on / off for this match (on unless switched off)
+    b.add(() => T('qm.sig', { state: T(o.sig === false ? 'settings.off' : 'settings.on') }), s.right - 480, s.top + 16, 460, 96, () => { o.sig = o.sig === false; this._layout(); },
+      { size: 26, color: o.sig === false ? '#5b6570' : '#ff9de1', textColor: o.sig === false ? '#ffffff' : CONFIG.COLOR.ink });
     // the two teams
     for (const [side, x0] of [['you', 80], ['them', 1020]]) {
       const cats = QuickMatch.cats(save).filter((c) => !(side === 'them' && c === 'myxi'));
-      cats.forEach((c, i) => b.add('qm.cat.' + c, x0 + 20 + i * 200, 196, 190, 70, () => this._setCat(side, c),
+      const cw = Math.min(200, Math.floor(800 / cats.length));       // (M22: a fifth group, SECRET, still fits)
+      cats.forEach((c, i) => b.add('qm.cat.' + c, x0 + 20 + i * cw, 196, cw - 10, 70, () => this._setCat(side, c),
         { size: 20, color: this.cat[side] === c ? '#ffd23f' : '#5b6570', textColor: this.cat[side] === c ? CONFIG.COLOR.ink : '#ffffff' }));
       if (this._list(side).length > 1) {
         b.add(() => '◀', x0 + 20, 300, 110, 130, () => this._cycle(side, -1), { size: 50, color: '#e9eef5' });
@@ -73,16 +77,18 @@ const QuickMatchScene = {
     // who bats first (M19, plan 19): the toss, or your choice
     ['toss', 'bat', 'bowl'].forEach((f, i) => b.add('qm.first.' + f, 930 + i * 128, 920, 120, 100, () => { o.first = f; this._layout(); },
       { size: 22, color: (o.first || 'toss') === f ? '#ffd23f' : '#5b6570', textColor: (o.first || 'toss') === f ? CONFIG.COLOR.ink : '#ffffff' }));
-    b.add('qm.play', 1330, 900, 510, 130, () => this._play(), { size: 60, color: '#9cff6a' });
+    b.add('qm.play', 1330, 900, 510, 130, () => this._play(), { size: 60, color: '#9cff6a',
+      disabled: () => !Grounds.ready(this.o.stadium), onLocked: () => { this._soonT = 2.5; } });     // M21: COMING SOON grounds
   },
 
   _play() {
     // (M13) the free intro plays 5 overs at the Local Oval
     const back = { scene: 'quickmatch' };
+    if (!Grounds.ready(this.o.stadium)) { this._soonT = 2.5; return; }
     if (FullGame.guard('quickFormat', this.o.fmt, back) || FullGame.guard('ground', this.o.stadium, back)) return;
     Scenes.go(QuickMatch.start(Save.data, this.o), { keep: true });
   },
-  update(dt) { this._t += dt; Stadium.update(dt); },
+  update(dt) { this._t += dt; Stadium.update(dt); if (this._soonT > 0) this._soonT -= dt; },
   pointerDown(id, x, y) { if (!Dev.pointerDown(id, x, y)) { Sound.unlock(); this.buttons.down(id, x, y); } },
   pointerMove(id, x, y) { if (!Dev.pointerMove(id, x, y)) this.buttons.move(id, x, y); },
   pointerUp(id) { if (!Dev.pointerUp(id)) this.buttons.up(id); },
@@ -116,10 +122,12 @@ const QuickMatchScene = {
     R.text(T('qm.ground'), 90, 900, 26, '#b8c6d6', 'left', false);
 
     const g = MYXI_DATA.stadiums.find((x) => x.id === o.stadium);
-    Sprites.ui('qm_stadium_' + g.id, 570, 880, 260, 110);
-    R.text(T('stadium.' + g.id), 570, 950, 22, '#ffffff');
-    if (FullGame.locked('ground', g.id)) { R.roundRect(470, 820, 200, 44, 18, '#ffd23f'); R.text(T('full.badge'), 570, 842, 18, CONFIG.COLOR.ink, 'center', false); }
-    if (g.id !== STADIUM_DATA.defaultStadium && !STADIUM_DATA.stadiums[g.id]) R.text(T('qm.groundSoon'), 570, 1012, 17, '#8a96a3', 'center', false);
+    const soon = !Grounds.ready(g.id);                                  // M21: no stands / boards art yet
+    Sprites.ui('qm_stadium_' + g.id, 570, 880, 260, 110, { alpha: soon ? 0.3 : 1 });
+    R.text(T('stadium.' + g.id), 570, 950, 22, soon ? '#8a96a3' : '#ffffff');
+    if (soon) { R.roundRect(450, 858, 240, 48, 18, '#5b6570', CONFIG.COLOR.ink, 4); R.text(T('ground.comingSoon'), 570, 882, 22, '#ffffff', 'center', false, 220); }
+    else if (FullGame.locked('ground', g.id)) { R.roundRect(470, 820, 200, 44, 18, '#ffd23f'); R.text(T('full.badge'), 570, 842, 18, CONFIG.COLOR.ink, 'center', false); }
+    if (soon) R.text(T('qm.groundSoon'), 570, 1012, 17, this._soonT > 0 ? '#ffd23f' : '#8a96a3', 'center', false, 560);
     R.text(T('qm.firstLabel'), 930, 898, 22, '#b8c6d6', 'left', false);
     R.text(T('qm.pitch'), 1000, 658, 26, '#b8c6d6', 'left', false);
     R.text(T('qm.weather'), 1000, 812, 26, '#b8c6d6', 'left', false);

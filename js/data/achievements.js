@@ -123,7 +123,22 @@ const ACHIEVEMENT_DATA = {
     { id: 'diamond_rush',      cat: 'challenges', tier: 'gold',   cond: { on: 'account', stat: 'wicketRushDiamond', min: 1 }, reward: { st: 1 }, requires: 'challengeTiers' },
     { id: 'fever_pitch',       cat: 'challenges', tier: 'silver', cond: { on: 'account', stat: 'feverTriggers', min: 3 }, reward: { coins: 200 }, requires: 'fever' },
     { id: 'golden_touch',      cat: 'challenges', tier: 'silver', cond: { on: 'account', stat: 'goldenSix', min: 1 }, reward: { coins: 200 }, requires: 'goldenBall' },
+    // ---- M22: signature moves, scenario matches ----
+    { id: 'sig_first_six',     cat: 'batting', tier: 'bronze',  cond: { on: 'life', stat: 'sigSixes', min: 1 }, reward: { coins: 150 } },
+    { id: 'sig_first_wicket',  cat: 'bowling', tier: 'bronze',  cond: { on: 'life', stat: 'sigWickets', min: 1 }, reward: { coins: 150 } },
+    { id: 'sig_showtime',      cat: 'progress', tier: 'silver', cond: { on: 'life', stat: 'sigFired', min: 50 }, reward: { st: 1 } },
+    { id: 'sig_counter',       cat: 'rivals', tier: 'silver',   cond: { on: 'life', stat: 'sigCounters', min: 1 }, reward: { coins: 300 } },
+    { id: 'sig_mind_reader',   cat: 'rivals', tier: 'gold',     cond: { on: 'life', stat: 'sigCounters', min: 10 }, reward: { st: 1 } },
+    { id: 'sig_collector',     cat: 'progress', tier: 'silver', cond: { on: 'account', stat: 'sigKnown', min: 8 }, reward: { st: 1 } },
+    { id: 'sig_full_set',      cat: 'progress', tier: 'diamond', cond: { on: 'account', stat: 'sigKnown', min: 16 }, reward: { mc: 1 } },
+    { id: 'sig_master',        cat: 'progress', tier: 'gold',   cond: { on: 'account', stat: 'sigMastered', min: 1 }, reward: { lm: 1 } },
+    { id: 'scenario_win',      cat: 'career', tier: 'bronze',   cond: { on: 'life', stat: 'scenarioWins', min: 1 }, reward: { coins: 200 } },
+    { id: 'scenario_ace',      cat: 'career', tier: 'gold',     cond: { on: 'life', stat: 'scenarioWins', min: 10 }, reward: { st: 1 } },
     // ---- Secrets (hidden until earned) ----
+    // M22: each of these finds a secret squad (game/secrets.js)
+    { id: 'secret_robots',     cat: 'secrets', tier: 'gold',    cond: { on: 'life', stat: 'sigFired', min: 10 }, reward: { coins: 500 }, hidden: true },
+    { id: 'secret_keepers',    cat: 'secrets', tier: 'gold',    cond: { on: 'match', stat: 'catches', min: 3 }, reward: { coins: 500 }, hidden: true },
+    { id: 'secret_oldies',     cat: 'secrets', tier: 'gold',    cond: { on: 'account', stat: 'retired', min: 1 }, reward: { coins: 500 }, hidden: true },
     { id: 'secret_triple',     cat: 'secrets', tier: 'diamond', cond: { on: 'match', stat: 'legendTriple', min: 1 }, reward: { mc: 1 }, hidden: true, requires: 'legend' },
     { id: 'nelson',            cat: 'secrets', tier: 'bronze',  cond: { on: 'match', stat: 'nelson', min: 1 }, reward: { coins: 111 }, hidden: true },
     { id: 'golden_duck',       cat: 'secrets', tier: 'silver',  cond: { on: 'match', stat: 'goldenDuckWin', min: 1 }, reward: { st: 1 }, hidden: true },

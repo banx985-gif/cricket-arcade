@@ -190,6 +190,7 @@ const Achievements = {
       profileLevel: typeof Profile !== 'undefined' ? Profile.level(save) : 1,
       ...(typeof Challenge !== 'undefined' ? Challenge.facts(save) : {}),        // Six Smash / Wicket Rush medals (M11)
       ...(typeof Missions !== 'undefined' ? Missions.accountFacts(save) : {}),   // Missions (M11)
+      ...(typeof CareerSig !== 'undefined' ? CareerSig.facts(save) : {}),        // signature moves, secret squads (M22)
     };
   },
   // Progress toward one (for the Records screen's bars): { have, need } or null.
@@ -220,7 +221,7 @@ const Achievements = {
     if (r.mc) C.mythicCore = (C.mythicCore || 0) + r.mc;
     if (r.item) Gear.grant(save, r.item, 'achievement');
     if (r.st) { if (c) SkillTree.earn(c, 'achievement', r.st); else C.bankedTokens = (C.bankedTokens || 0) + r.st; }
-    this.toasts.push({ id: a.id, t: 0 });
+    if (typeof FirstSteps === 'undefined' || FirstSteps.open(save, 'achievements')) this.toasts.push({ id: a.id, t: 0 });   // (M21: no banners in a new player's first minutes; it is still earned and paid)
     return a.id;
   },
   // Skill Tokens earned outside a career: into the next career opened.

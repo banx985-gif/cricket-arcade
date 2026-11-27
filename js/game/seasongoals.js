@@ -94,10 +94,11 @@ const SeasonGoals = {
   // Returns { list: [progress...], paid: [{ id, coins }], bonus, coins } (coins = total paid now).
   afterMatch(c, perf, stageId, endStage) {
     const g = c.goals, out = { list: [], paid: [], bonus: 0, coins: 0 };
-    if (!g || g.stage !== stageId || !g.picked || g.closed) return out;
+    if (!g || g.stage !== stageId || g.closed) return out;
     const h = g.have;
     h.runs += perf.bat.runs || 0; h.balls += perf.bat.balls || 0; h.fours += perf.bat.fours || 0; h.sixes += perf.bat.sixes || 0;
     h.wkts += perf.bowl.wkts || 0; h.bowlBalls += perf.bowl.balls || 0; h.bowlRuns += perf.bowl.runs || 0; h.catches += perf.catches || 0;
+    if (!g.picked) return out;       // M21: goals not picked yet (a new player's open after a few matches): what you did still counts
     const pay = (id) => { g.done[id] = true; g.paid[id] = this.coins(c); out.paid.push({ id, coins: g.paid[id] }); out.coins += g.paid[id]; };
     for (const id of g.picked) {
       if (g.done[id]) continue;

@@ -11,7 +11,7 @@ const CONFIG = {
   TITLE_SHORT: 'Cricket Legends', // under the phone's home-screen icon (some phones cut names over ~12 letters)
 
   BUILD_VERSION: '1.0.0-m19',
-  BUILD_STAMP: '20261114-235132',            // filled in by publish.ps1 (date-time of the published build)
+  BUILD_STAMP: '20261128-012003',            // filled in by publish.ps1 (date-time of the published build)
   CONTENT_VERSION: 8,
   SAVE_SCHEMA_VERSION: 2,
   DEBUG_BUILD: true,          // dev panel + content checks. publish.ps1 -Release turns this off.
@@ -22,6 +22,12 @@ const CONFIG = {
   // switch: false = the pretend store everywhere, even in a release app. A store build
   // (node tools/build_web.js --store) refuses to run while it's false.
   STORE_LIVE: false,
+  // "Report a problem" (M21): Settings > OTHER opens the player's email app addressed here.
+  SUPPORT_EMAIL: 'banx985@gmail.com',
+
+  // M21: grounds whose stands + boards art is filed. The build (tools/build_web.js) fills this in
+  // from the files it finds; left as null (the game opened straight from game/), the game looks itself.
+  GROUNDS_WITH_ART: [],
 
   LOGICAL_W: 1920,
   LOGICAL_H: 1080,

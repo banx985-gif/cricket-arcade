@@ -51,6 +51,10 @@ const MYXI_DATA = {
     pace_spearhead:  { name: 'Jaxon Reid',    role: 'bowl', family: 'fast',    base: 68, boost: 8, stats: ['delivery', 'accuracy'], tags: ['newball'], origin: 'australia' },
     engine_room:     { name: 'Kofi Mensah',   role: 'all',  family: 'swing',   base: 72, boost: 6, stats: ['timing', 'accuracy', 'fitness'], tags: [], origin: 'westindies' },
     death_hitter:    { name: 'Arjun Vale',    role: 'bat',  family: null,      base: 76, boost: 8, stats: ['power', 'composure'], tags: ['finisher'], origin: 'srilanka' },
+    // M22: one player from each secret squad, once it is found (game/secrets.js). Each brings the squad's signature move.
+    robot_slogger:   { name: 'Sprocket',      role: 'bat',  family: null,      base: 72, boost: 12, stats: ['power', 'timing'], tags: ['finisher'], origin: 'australia', sig: { bat: 'laser_beam' } },
+    keeper_captain:  { name: 'Stumpy Glover', role: 'bat',  keeper: true, family: null, base: 68, boost: 12, stats: ['fielding', 'contact'], tags: ['top'], origin: 'england', sig: { bat: 'glove_slap' } },
+    oldie_spinner:   { name: 'Grandpa Wilf',  role: 'bowl', family: 'offspin', base: 66, boost: 12, stats: ['deception', 'accuracy'], tags: [], origin: 'newzealand', sig: { bowl: 'walking_stick' } },
   },
 
   // ---- the lineup (plan 15.7) ----

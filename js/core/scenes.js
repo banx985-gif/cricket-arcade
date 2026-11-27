@@ -18,7 +18,10 @@ const Scenes = {
 
   _artMissing(name) {
     const need = (typeof ASSET_MANIFEST !== 'undefined' && ASSET_MANIFEST.scenes && ASSET_MANIFEST.scenes[name]) || [];
-    return typeof Sprites === 'undefined' ? [] : need.filter((g) => !Sprites.groupReady(g));
+    // (M21) a match at one of the other grounds also waits for that ground's stands and boards
+    const st = need.includes('match-common') && typeof Match !== 'undefined' && Match.cond && typeof STADIUM_DATA !== 'undefined' ? STADIUM_DATA.stadiums[Match.cond.stadium] : null;
+    const all = st && st.artGroup && !['sixsmash', 'wicketrush', 'result', 'tutorial'].includes(name) ? need.concat([st.artGroup]) : need;
+    return typeof Sprites === 'undefined' ? [] : all.filter((g) => !Sprites.groupReady(g));
   },
 
   go(name, params) {

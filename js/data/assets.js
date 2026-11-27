@@ -162,6 +162,28 @@ const ASSET_MANIFEST = {
     },
 
     // Six Smash / Wicket Rush hub and the Missions (M11). Loaded by those screens.
+    // M21: stands and boards for the other grounds (to_be_drawn/ART_TO_DRAW.md Part 1). Optional: a
+    // ground stays COMING SOON until both of its pictures are here. Loaded when a match there starts.
+    'ground-coastal_ground': {
+      stands_coastal_ground: { src: 'assets/stadiums/coastal_ground/coastal_ground_stands.png', fixed: true, optional: true },
+      boards_coastal_ground: { src: 'assets/stadiums/coastal_ground/coastal_ground_boards.png', fixed: true, optional: true },
+    },
+    'ground-city_arena': {
+      stands_city_arena: { src: 'assets/stadiums/city_arena/city_arena_stands.png', fixed: true, optional: true },
+      boards_city_arena: { src: 'assets/stadiums/city_arena/city_arena_boards.png', fixed: true, optional: true },
+    },
+    'ground-desert_stadium': {
+      stands_desert_stadium: { src: 'assets/stadiums/desert_stadium/desert_stadium_stands.png', fixed: true, optional: true },
+      boards_desert_stadium: { src: 'assets/stadiums/desert_stadium/desert_stadium_boards.png', fixed: true, optional: true },
+    },
+    'ground-world_championship_stadium': {
+      stands_world_championship_stadium: { src: 'assets/stadiums/world_championship_stadium/world_championship_stadium_stands.png', fixed: true, optional: true },
+      boards_world_championship_stadium: { src: 'assets/stadiums/world_championship_stadium/world_championship_stadium_boards.png', fixed: true, optional: true },
+    },
+    'ground-legends_arena': {
+      stands_legends_arena: { src: 'assets/stadiums/legends_arena/legends_arena_stands.png', fixed: true, optional: true },
+      boards_legends_arena: { src: 'assets/stadiums/legends_arena/legends_arena_boards.png', fixed: true, optional: true },
+    },
     challenges: {
       icon_fever: { src: 'assets/icons/challenge/fever.webp' },
       icon_combo: { src: 'assets/icons/challenge/combo_multiplier.png' },
@@ -692,7 +714,7 @@ const ASSET_MANIFEST = {
     challenges: ['challenges'], missions: ['challenges'], missionresult: ['challenges'], quickmatch: ['quickmatch'],
     careerselect: ['career'], careercreate: ['career'], careersign: ['career'], careerhome: ['career'],
     careerprematch: ['career'], careerresult: ['career'], careerpromoted: ['career'], careergoals: ['career'],
-    careertree: ['skilltree', 'skilltreeArt'], careerloadout: ['skilltree', 'skilltreeArt'],
+    careertree: ['skilltree', 'skilltreeArt'], careerloadout: ['skilltree', 'skilltreeArt'], careersig: ['skilltree', 'skilltreeArt'], careerscenario: ['career'],
     careergear: ['equipment'], careershop: ['equipment'], collection: ['equipment'],
     careerjoin: ['careerWorld'], careeroffers: ['careerWorld'], careertable: ['careerWorld'], careercoach: ['careerWorld'],
     careerretire: ['legacy'], halloffame: ['legacy'], records: ['legacy'], credits: ['legacy'], trophyroom: ['legacy'],
@@ -721,4 +743,15 @@ if (typeof ANIM_HEADS !== 'undefined' && ANIM_HEADS) {
   for (const [id, p] of Object.entries(ANIM_HEADS.parts)) {
     p.files.forEach((src, i) => { ASSET_MANIFEST.groups['match-anims']['head_' + id + ':' + i] = { src }; });
   }
+}
+// M22: the portrait cards for the signature-move cut-in (data/portraits.js; drawn by game/portraitcard.js):
+// a bust per pose + its colour mask, and every head piece once. Their own group 'portraits', loaded in
+// the background after the match art (scenes/boot.js); the cut-in shows a stand-in until they are in.
+if (typeof PORTRAIT_DATA !== 'undefined' && PORTRAIT_DATA) {
+  const g = (ASSET_MANIFEST.groups.portraits = {});
+  for (const [pose, b] of Object.entries(PORTRAIT_DATA.bodies)) {
+    g['portrait_body_' + pose] = { src: b.file, fixed: true };
+    g['portrait_mask_' + pose] = { src: b.mask, fixed: true };
+  }
+  for (const [id, p] of Object.entries(PORTRAIT_DATA.heads.parts)) g['portrait_head_' + id] = { src: p.file, fixed: true };
 }

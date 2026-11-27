@@ -17,6 +17,7 @@ const TitleScene = {
     if (this.welcome) WelcomePanel.layout(() => { this.welcome = false; this._layout(); });
     Effects.init();
     this._layout();
+    if (!this.welcome && !this.resume) FirstSteps.announce(Save.data);     // M21: the tip for a mode that has just opened
   },
 
   _layout() {
@@ -44,7 +45,7 @@ const TitleScene = {
       { size: 34, color: '#e9eef5' });
     // Locked modes are greyed; a tap says what opens them (plan 21.6).
     const locked = (id) => () => !Modes.unlocked(Save.data, id);
-    const why = (id) => () => { this.lockMsg = { text: T('mode.locked', { m: T('mode.name.' + id), how: T(Modes.hint(id)) }), t: 0 }; };
+    const why = (id) => () => { this.lockMsg = { text: T('mode.locked', { m: T('mode.name.' + id), how: Modes.hintText(Save.data, id) }), t: 0 }; };
     this.topBtns.add('title.collection', s.left + 24, s.top + 24, 330, 96, () => Scenes.go('collection', { back: 'title' }),
       { size: 28, color: '#9be7ff', icon: 'icon_collection', disabled: locked('collection'), onLocked: why('collection') });
     this.topBtns.add('title.records', s.left + 24, s.top + 132, 330, 90, () => Scenes.go('records', { back: 'title' }), { size: 28, color: '#e9eef5', icon: 'meta_records', disabled: locked('records'), onLocked: why('records') });
@@ -139,7 +140,7 @@ const TitleScene = {
       const go = c.pressed;
       c.id = null; c.pressed = false;
       if (!go) continue;
-      if (c.lock && !Modes.unlocked(Save.data, c.lock)) { Sound.play('ui_error'); this.lockMsg = { text: T('mode.locked', { m: T('mode.name.' + c.lock), how: T(Modes.hint(c.lock)) }), t: 0 }; continue; }
+      if (c.lock && !Modes.unlocked(Save.data, c.lock)) { Sound.play('ui_error'); this.lockMsg = { text: T('mode.locked', { m: T('mode.name.' + c.lock), how: Modes.hintText(Save.data, c.lock) }), t: 0 }; continue; }
       Sound.play('uiTap'); Scenes.go(c.mode, c.params);
     }
   },
@@ -274,7 +275,7 @@ const TitleScene = {
       Sprites.ui('mode_locked', x + w / 2, y + 250, 150, 150);
       R.text(T(c.title), x + w / 2, y + 480, 46, '#b8c6d6');
       R.text(T('title.lockedShort'), x + w / 2, y + 532, 22, '#8a96a3', 'center', false);
-      R.text(T('mode.card.' + MODE_DATA.hints[c.lock]), x + w / 2, y + 568, 22, '#ffd23f', 'center', false);
+      R.text(Modes.cardText(Save.data, c.lock), x + w / 2, y + 568, 22, '#ffd23f', 'center', false);
       return;
     }
     if (c.career) {
@@ -317,7 +318,7 @@ const HomeHub = {
       if (S) return T('home.goal.promoted', { name: last.s.name });
     }
     const locked = HOME_DATA.goalModes.find((id) => !Modes.unlocked(save, id));
-    if (locked) return T('home.goal.unlock', { m: T('mode.name.' + locked), how: T(Modes.hint(locked)) });
+    if (locked) return T('home.goal.unlock', { m: T('mode.name.' + locked), how: Modes.hintText(save, locked) });
     if (typeof MyXI !== 'undefined' && MyXI.unlocked(save) && !MyXI.club(save)) return T('home.goal.myxi');
     return null;
   },

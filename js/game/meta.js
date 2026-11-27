@@ -115,13 +115,18 @@ const Modes = {
   unlock(save, id, quiet) {
     save.unlocks = save.unlocks || {};
     if (this.unlocked(save, id)) return false;
+    // M21: a brand-new player's modes open one at a time (FIRSTSTEPS_DATA); until then this one waits.
+    if (FirstSteps.holdsMode(save, id)) { FirstSteps.wait(save, id); return false; }
     save.unlocks['mode_' + id] = new Date().toISOString().slice(0, 10);
-    if (quiet) return true;
+    if (quiet || FirstSteps.on(save)) return true;      // (a new player gets the one-time tip instead of the pop-up)
     this.toasts.push({ id, t: 0 });
     if (typeof Sound !== 'undefined') Sound.play('ui_unlock');
     return true;
   },
   hint(id) { return 'mode.hint.' + (MODE_DATA.hints[id] || 'none'); },
+  // The words for "what opens it" (M21: a new player's modes can also be waiting for a few career matches).
+  hintText(save, id) { const n = FirstSteps.modeLeft(save, id); return n ? T(n === 1 ? 'mode.hint.match1' : 'mode.hint.matches', { n }) : T(this.hint(id)); },
+  cardText(save, id) { const n = FirstSteps.modeLeft(save, id); return n ? T(n === 1 ? 'mode.card.match1' : 'mode.card.matches', { n }) : T('mode.card.' + MODE_DATA.hints[id]); },
   // A career's progress unlocks modes (called whenever a career is saved).
   checkCareer(save, c) {
     if (!c || !c.player) return [];
@@ -222,6 +227,7 @@ const QuickMatch = {
     const out = ['nations', 'franchises'];
     if (typeof MyXI !== 'undefined' && MyXI.club(save) && MyXI.validate(save, 'quick5').ok) out.push('myxi');
     if (this.eliteFound(save)) out.push('elite');
+    if (typeof Secrets !== 'undefined' && Secrets.list(save).length) { Secrets.sync(save); out.push('secret'); }     // M22: the secret squads, once found
     return out;
   },
   eliteFound(save) {
@@ -232,6 +238,7 @@ const QuickMatch = {
     if (cat === 'nations') return CAREER_DATA.world.teams.map((t) => ({ cat, id: t.id, name: ORIGIN_PACKS.origins[t.id].displayName, crest: 'qm_badge_' + t.id, rating: t.rating, origin: t.id, colours: t.colours }));
     if (cat === 'franchises') return CAREER_DATA.franchise.teams.map((t) => ({ cat, id: t.id, name: T('franchise.' + t.id), crest: 'qm_crest_' + t.id, rating: t.rating, colours: t.colours }));
     if (cat === 'elite') return CAREER_DATA.elite.gauntlet.concat([CAREER_DATA.elite.champion]).map((t) => ({ cat, id: t.id, name: T('elite.' + t.id), crest: 'qm_elite_' + t.id, rating: QUICKMATCH_DATA.eliteRating + (t.id === 'champions' ? 4 : 0), colours: t.colours }));
+    if (cat === 'secret') return Secrets.list(save).map((s) => Secrets.team(s));
     if (cat === 'myxi') { const club = MyXI.club(save); return [{ cat, id: 'myxi', name: club.name, crest: null, club: club.crest, rating: MyXI.teamFor(save).rating, colours: club.colours }]; }
     return [];
   },
@@ -239,29 +246,44 @@ const QuickMatch = {
   last: null,
   defaults(save) {
     const nations = this.teams(save, 'nations');
+    if (this.last && !Grounds.ready(this.last.stadium)) this.last.stadium = STADIUM_DATA.defaultStadium;
     return this.last || { you: nations.find((t) => t.id === 'england') || nations[0], them: nations.find((t) => t.id === 'australia') || nations[1],
       fmt: 'quick5', diff: 'pro', stadium: 'local_oval', pitch: 'random', weather: 'random' };
   },
   // Build a side for the match (the AI side gets the difficulty's small rating change).
   side(save, t, side, rng, diff) {
-    if (t.cat === 'myxi' && side === 'player') { const tm = MyXI.teamFor(save); tm.kit = { colours: t.colours, crest: t.club || null }; return tm; }
+    if (t.cat === 'myxi' && side === 'player') { const tm = MyXI.teamFor(save); tm.kit = { colours: t.colours, crest: t.club || null }; if (t.sig === null) for (const p of tm.players) { delete p.sig; } return tm; }
     const rating = Math.max(30, Math.min(95, t.rating + (side === 'ai' ? Difficulty.D(diff).opp : 0)));
     const team = Teams.generate({ side, rating, origin: t.origin || null, rng });
     team.name = t.name; team.crest = t.crest; team.qm = t.id;
+    if (t.sig) team.sig = t.sig;                                   // M22: this team's signature shot and ball (set in start())
+    if (t.squad) Secrets.dress(team, t.squad);                     // M22: a secret squad: its own names and quirks
     team.kit = { colours: t.colours, crest: t.crest ? { image: t.crest, colours: t.colours } : null };   // M18: team colours
     return team;
+  },
+  // M22: a team's signature pair: picked by its name, so a team always brings the same two.
+  teamSig(t) {
+    const Q = SIGNATURE_DATA.quick, key = String(t.id || t.name || '');
+    let h = 0;
+    for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
+    return { bat: Q.bat[h % Q.bat.length], bowl: Q.bowl[(h >>> 3) % Q.bowl.length] };
   },
   // Start the match from a setup; returns the toss scene.
   start(save, o) {
     this.last = o;
     if (typeof FullGame !== 'undefined' && (FullGame.locked('quickFormat', o.fmt) || FullGame.locked('ground', o.stadium))) return 'quickmatch';   // (M13 safety)
+    if (!Grounds.ready(o.stadium)) return 'quickmatch';                // (M21: COMING SOON grounds can't be played at)
     if (typeof MissionMatch !== 'undefined') MissionMatch.on = false;
     if (typeof MyXIMatch !== 'undefined') MyXIMatch.on = false;
     CareerMatch.on = false;
     Tech.end();
     Save.clearResume();
     const pick = (cr, list, v) => (v === 'random' ? cr.pick(list.map((x) => x.id)) : v);
+    // M22: signature moves in a Quick Match (the switch on its screen). Each team always has the same pair.
+    // (My XI: no team pair; its players carry their own moves)
+    for (const t of [o.you, o.them]) t.sig = o.sig === false ? null : t.cat === 'myxi' ? undefined : (t.sigOwn || this.teamSig(t));
     Match.start(o.fmt, {
+      sig: o.sig !== false,
       difficulty: o.diff,
       first: o.first,
       quick: { you: o.you.id, them: o.them.id, fmt: o.fmt, diff: o.diff },
@@ -310,6 +332,74 @@ const Tutorial = {
   },
 };
 
+// ---- First steps (M21 Job 3): a brand-new player meets one system at a time ----
+// The order is data: FIRSTSTEPS_DATA (data/meta.js). In the global save:
+//   firstSteps { on, matches, wait { modeId: 1 } }   made when START is pressed on the welcome panel.
+// No firstSteps (older saves, SKIP THE TUTORIAL, tests) = everything is open, exactly as before.
+// Nothing is removed and no reward changes: a row only says when its buttons and pop-ups first appear.
+const FirstSteps = {
+  row(id) { return FIRSTSTEPS_DATA.order.find((r) => r.id === id) || null; },
+  on(save) { return !!(save && save.firstSteps && save.firstSteps.on) && !(save.unlocks && save.unlocks.allModes); },
+  begin(save) { if (!save.firstSteps) save.firstSteps = { on: 1, matches: 0, wait: {} }; return save.firstSteps; },
+  matches(save) { return (save && save.firstSteps && save.firstSteps.matches) || 0; },
+  last() { return Math.max(0, ...FIRSTSTEPS_DATA.order.map((r) => r.matches)); },      // the last row's match count
+  // Is this system open for this account?
+  open(save, id) { const r = this.row(id); return !r || !this.on(save) || this.matches(save) >= r.matches; },
+  // Career matches still to play before it opens (0 = open).
+  left(save, id) { const r = this.row(id); return r && this.on(save) ? Math.max(0, r.matches - this.matches(save)) : 0; },
+  leftText(save, id, short) { const n = this.left(save, id); return T((n === 1 ? 'career.opensNext' : 'career.opensAfter') + (short ? 'Short' : ''), { n }); },
+  // Home-screen modes: a row can hold a mode back even when its own rule (plan 21.6) is met.
+  modeRow(modeId) { return FIRSTSTEPS_DATA.order.find((r) => (r.modes || []).includes(modeId)) || null; },
+  holdsMode(save, modeId) { const r = this.modeRow(modeId); return !!r && !this.open(save, r.id); },
+  modeLeft(save, modeId) { const r = this.modeRow(modeId); return r ? this.left(save, r.id) : 0; },
+  wait(save, modeId) { const f = save.firstSteps; f.wait = f.wait || {}; f.wait[modeId] = 1; },
+  // A career was saved: count its matches and let out any mode that was waiting. Returns the modes opened.
+  progress(save, c) {
+    const f = save && save.firstSteps, got = [];
+    if (!f || !f.on || !c) return got;
+    f.matches = Math.max(f.matches || 0, (c.history || []).length);
+    // A free player whose career is waiting at the Full Game screen can play no more career matches:
+    // nothing may stay shut behind that, so everything still to come opens now.
+    if (c.phase === 'promoted' && typeof FullGame !== 'undefined' && FullGame.locked('stage', FullGame.nextStageN(c))) f.matches = Math.max(f.matches, this.last());
+    for (const id of Object.keys(f.wait || {})) {
+      if (this.holdsMode(save, id)) continue;
+      delete f.wait[id];
+      if (Modes.unlock(save, id)) got.push(id);
+    }
+    return got;
+  },
+  // The rows whose one-time tip is due (open, and for a mode row: the mode really is unlocked).
+  due(save) {
+    if (!this.on(save)) return [];
+    return FIRSTSTEPS_DATA.order.filter((r) => r.tip && !r.own && !r.quiet && this.matches(save) >= r.matches
+      && (!r.modes || r.modes.some((m) => Modes.unlocked(save, m))) && !Tips.seen(save, r.tip));
+  },
+  // Called on Career Home and the Home screen: queue those tips (each shows once, one after another).
+  announce(save) { for (const r of this.due(save)) Tips.show(r.tip); },
+  // The row a button belongs to (by its text key or tag), or null.
+  rowOfButton(b) { const D = FIRSTSTEPS_DATA; return (typeof b.label === 'string' && D.buttons[b.label]) || (b.tag && D.tags[b.tag]) || null; },
+  // After a screen lays out its buttons: hide the ones whose row isn't open yet. On Career Home the
+  // next one to open stays, greyed, with "OPENS AFTER ..." under it.
+  trim(list, scene) {
+    const save = typeof Save !== 'undefined' && Save.data;
+    if (!list || !this.on(save)) return list;
+    const hidden = [];
+    list.items = list.items.filter((b) => {
+      const id = this.rowOfButton(b);
+      if (!id || this.open(save, id)) return true;
+      hidden.push({ b, id });
+      return false;
+    });
+    if (hidden.length && FIRSTSTEPS_DATA.teaserScenes.includes(scene)) {
+      const next = hidden.reduce((a, x) => (this.row(x.id).matches < this.row(a.id).matches ? x : a));
+      next.b.disabled = true; next.b.teaser = next.id;
+      next.b.sub = () => this.leftText(save, next.id, next.b.w < 300);      // (a small button gets the short line)
+      list.items.push(next.b);
+    }
+    return list;
+  },
+};
+
 // The glue: called when a save loads and whenever a career is saved.
 const Meta = {
   onLoad(save) {
@@ -323,6 +413,7 @@ const Meta = {
     const n = Career.stage(c).n;
     c.profileStage = c.profileStage || 1;
     if (n > c.profileStage) { Profile.add(save, PROFILE_DATA.xp.careerPromotion * (n - c.profileStage), 'career'); c.profileStage = n; }
+    FirstSteps.progress(save, c);                 // M21: a new player's next system opens
     Modes.checkCareer(save, c);
     CollectionBook.check(save);
   },

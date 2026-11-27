@@ -89,7 +89,9 @@ const CareerMatch = {
     this.keyMoments = !!c.keyMoments; this._kmOver = null;
     fx.attempt = (fx.attempt || 0) + 1;
     const S = Career.stage(c);
-    const fmt = Dev.matchFormat || S.format;
+    // M22: finals and knockouts are longer from Stage 4 up (CAREER_DATA.bigMatches)
+    const BM = CAREER_DATA.bigMatches, big = BM && S.n >= BM.fromStage && BM.kinds.includes(fx.kind);
+    const fmt = Dev.matchFormat || (big ? BM.format : S.format);
     const seed = (fx.seed + fx.attempt * 7919) >>> 0;
     // Conditions: the origin's home weighting (plan 8.5).
     const O = ORIGIN_PACKS.origins[c.origin];
@@ -330,6 +332,13 @@ const CareerMatch = {
     summary.techUses = Tech.st ? Object.assign({}, Tech.st.uses) : {};
     SkillTree.addMastery(c, summary.techUses);
     Tech.end();
+    // M22: signature moves level up with use too; a beaten rival teaches theirs.
+    summary.sigUses = Sig.st ? Object.assign({}, Sig.st.uses) : {};
+    summary.sigCounters = Sig.st ? Sig.st.counters : 0;
+    CareerSig.addUses(c, summary.sigUses);
+    summary.sigNew = CareerSig.sync(c, Save.data);
+    if (summary.sigCounters) { const K = SIGNATURE_DATA.rival.counter; summary.coins = (summary.coins || 0) + K.coins * summary.sigCounters; }
+    Sig.end();
     // Coins go to the global purse (plan 22.1).
     Save.data.currencies.coins = (Save.data.currencies.coins || 0) + summary.coins + summary.goals.coins;
     CareerSave.save(c, this.slot);                  // autosave after match completion

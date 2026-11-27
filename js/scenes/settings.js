@@ -93,12 +93,57 @@ const SettingsScene = {
       add('settings.resetCareer', 4, () => { this.confirming = { kind: 'pickCareer' }; this._layoutConfirm(); }, '#ffc2a0');
       add('settings.reset', 5, () => { this.confirming = { kind: 'full' }; this._layoutConfirm(); }, '#ff9b9b');
       add('settings.tips', 6, () => { this.tipsPage = true; Save.data.tipsOff = false; Save.write(); }, '#9be7ff');
+      add('settings.report', 7, () => this._report(), '#9be7ff');
+      add('settings.exportSave', 8, () => this._export(), '#9cff6a');
+      add('settings.importSave', 9, () => this._import(), '#ffd23f');
     }
+  },
+
+  // ---- M21: the save as a file, and "Report a problem" ----
+  _say(key, secs) { this._msg = T(key); this._msgT = secs || 4; },
+  _export() {
+    if (this._busy) return;
+    this._busy = true;
+    Save.exportText()
+      .then((text) => Platform.shareFile(Save.exportName(), text, T('settings.export.title')))
+      .then((how) => { if (how === 'shared' || how === 'saved') this._say('settings.export.' + how); else if (how === 'failed') this._say('settings.export.failed'); })
+      .catch((e) => { Log.add('error', 'export: ' + e); this._say('settings.export.failed'); })
+      .then(() => { this._busy = false; });
+  },
+  _import() {
+    if (this._busy) return;
+    this._busy = true;
+    Platform.pickTextFile().then((text) => {
+      this._busy = false;
+      if (text === null || text === undefined) return;            // backed out
+      const chk = Save.checkImport(text);
+      if (!chk.ok) { Log.add('save', 'import refused: ' + chk.problems.join('; ')); this._say('settings.import.bad'); return; }
+      const g = chk.bundle.data.global;
+      this.confirming = { kind: 'import', bundle: chk.bundle,
+        info: T('settings.import.from', { date: String(chk.bundle.exportedAt || '').slice(0, 10), n: (g.careerSlots || []).filter(Boolean).length, lvl: (g.globalLevel && g.globalLevel.level) || 1 }) };
+      this._layoutConfirm();
+    }).catch((e) => { this._busy = false; Log.add('error', 'import: ' + e); this._say('settings.import.bad'); });
+  },
+  _report() {
+    const v = Display.viewRect ? Display.viewRect() : null;
+    const lines = Log.lines(200);
+    const body = T('report.body', {
+      version: CONFIG.BUILD_VERSION + (CONFIG.BUILD_STAMP ? ' (' + CONFIG.BUILD_STAMP + ')' : '') + (Platform.native() ? ' app' : ' web'),
+      phone: Platform.deviceLabel(),
+      screen: window.innerWidth + 'x' + window.innerHeight + (v ? ' (' + Math.round(v.w) + 'x' + Math.round(v.h) + ' game units)' : ''),
+      n: lines.length, log: lines.length ? lines.join('\n') : T('report.noLog') });
+    Platform.email(CONFIG.SUPPORT_EMAIL, T('report.subject'), body);
+    this._say('settings.report.opened', 5);
   },
 
   _layoutConfirm() {
     const c = this.confirmBtns, cx = CONFIG.LOGICAL_W / 2, k = this.confirming;
     c.clear();
+    if (k.kind === 'import') {
+      c.add('settings.import.yes', cx - 460, 690, 440, 120, () => this._confirm(), { size: 38, color: '#ffd23f' });
+      c.add('settings.resetNo', cx + 20, 690, 440, 120, () => { this.confirming = null; }, { size: 44, color: '#e9eef5' });
+      return;
+    }
     if (k.kind === 'pickCareer') {
       Save.data.careerSlots.forEach((sum, i) => {
         if (!sum) return;
@@ -119,6 +164,15 @@ const SettingsScene = {
       Save.wipe().then(() => { this._msg = T('settings.resetDone'); this._msgT = 2.5; this._layout(); });
     } else if (k.kind === 'career') {
       CareerSave.remove(k.slot).then(() => { this._msg = T('settings.careerRemoved', { name: k.name }); this._msgT = 2.5; });
+    } else if (k.kind === 'import') {
+      this._busy = true;
+      BootScene.pendingResume = null;
+      Save.importBundle(k.bundle).then((r) => {
+        this._busy = false;
+        if (!r.ok) Log.add('error', 'import failed: ' + r.reason);
+        this._say(r.ok ? 'settings.import.done' : 'settings.import.failed', 5);
+        this._layout();
+      });
     } else if (k.kind === 'defaults') {
       const keep = { muted: Save.data.settings.muted };
       Save.data.settings = Object.assign({}, SETTINGS_DATA.defaults, keep);
@@ -174,16 +228,17 @@ const SettingsScene = {
     this.buttons.draw();
     const m = Save.data.meta;
     R.text(T('settings.info', { v: m.build, n: m.writes, store: Store.backend }), cx, 1040, 20, 'rgba(255,255,255,0.45)', 'center', false);
-    if (this._msgT > 0) R.text(this._msg, cx, 990, 36, '#9cff6a');
+    if (this._msgT > 0) R.text(this._msg, cx, 990, 36, '#9cff6a', 'center', true, 1800);
 
     if (this.confirming) {
       const v = Display.viewRect(), k = this.confirming;
       ctx.fillStyle = 'rgba(0,0,0,0.78)';
       ctx.fillRect(v.x, v.y, v.w, v.h);
       R.panel(cx - 560, 220, 1120, 700, 'rgba(40,14,14,0.97)', '#ff6b6b');
-      const title = { full: 'settings.resetConfirm', career: 'settings.careerConfirm', defaults: 'settings.defaultsConfirm', pickCareer: 'settings.pickCareer' }[k.kind];
+      const title = { import: 'settings.import.confirm', full: 'settings.resetConfirm', career: 'settings.careerConfirm', defaults: 'settings.defaultsConfirm', pickCareer: 'settings.pickCareer' }[k.kind];
       R.text(T(title, { name: k.name || '' }), cx, 300, 50, '#ffffff');
       if (k.kind === 'full') { R.text(T('settings.resetWarn1'), cx, 500, 32, '#ffd0d0', 'center', false); R.text(T('settings.resetWarn2'), cx, 550, 32, '#ffd0d0', 'center', false); }
+      if (k.kind === 'import') { R.text(k.info, cx, 420, 30, '#ffd23f', 'center', false, 1040); R.text(T('settings.import.warn1'), cx, 510, 30, '#ffd0d0', 'center', false, 1040); R.text(T('settings.import.warn2'), cx, 560, 30, '#ffd0d0', 'center', false, 1040); }
       if (k.kind === 'career') R.text(T('settings.careerWarn'), cx, 520, 32, '#ffd0d0', 'center', false);
       if (k.kind === 'pickCareer' && !Save.data.careerSlots.some(Boolean)) R.text(T('settings.noCareers'), cx, 520, 32, '#ffd0d0', 'center', false);
       this.confirmBtns.draw();
@@ -193,7 +248,9 @@ const SettingsScene = {
       ctx.fillStyle = 'rgba(0,0,0,0.85)'; ctx.fillRect(v.x, v.y, v.w, v.h);
       R.panel(cx - 860, 120, 1720, 860, 'rgba(12,26,44,0.97)', '#9be7ff');
       R.text(T('settings.tipsTitle'), cx, 190, 50, '#ffffff');
+      const rowH = Math.min(110, 680 / TIPS_DATA.list.length);       // (M21: more tips now, so one line each)
       TIPS_DATA.list.forEach((id, i) => {
+        if (rowH < 80) { R.text(T('tip.name.' + id), cx - 820, 262 + i * rowH, 20, '#9be7ff', 'left', true, 290); R.text(T('tip.' + id), cx - 510, 262 + i * rowH, 20, '#d8e4f0', 'left', false, 1330); return; }
         R.text(T('tip.name.' + id), cx - 820, 290 + i * 110, 28, '#9be7ff', 'left');
         R.text(T('tip.' + id), cx - 820, 330 + i * 110, 22, '#d8e4f0', 'left', false, 1640);
       });

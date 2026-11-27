@@ -168,9 +168,13 @@ const PitchScene = {
     let mods = this._duelPlayers ? BallPlay.mods(this._duelPlayers.bat, this._duelPlayers.bowl, sh.id, this._sixCtx ? this._sixCtx(aim) : null, this._sixCtx ? this.inn : null) : null;
     // Career techniques (game/techniques.js) adjust the contact, then the hit.
     if (this._techMods) mods = this._techMods(mods || { edge: 1, power: 1, jitter: 1 }, sh, aim);
+    mods = Sig.contactMods(mods || { edge: 1, power: 1, jitter: 1 }, sh, this);        // M22: a signature move
     const c = Contact.resolve({ shotId: sh.id, grade: sh.grade, err: sh.err, aim, ball: pos, mods }, battingRng);
     if (this._techContact) this._techContact(c, sh);
+    Sig.afterContact(c, sh, this);
+    const sigField = Sig.fieldScope(this);
     const plan = Fielding.resolve(pos, c, sh.id, fieldingRng, this._fieldOpts ? this._fieldOpts() : undefined);
+    sigField();
     this.hit = { c, plan, t: 0, pos, grade: sh.grade, perfect: sh.grade === 'perfect', dropShown: false };
     this._setState('inplay');
     this._contactFeel(pos, c, sh.grade, this.feelScale === undefined ? 1 : this.feelScale);
@@ -348,17 +352,20 @@ const PitchScene = {
     if (b && this.state === 'inplay') {
       if (this.trailKind !== 'hit') { this.trail = []; this.trailKind = 'hit'; }
       this.trail.push({ x: b.x, y: b.y, z: b.z });
-      if (this.trail.length > 16) this.trail.shift();
+      if (this.trail.length > (Sig.trail(this, false) ? SIGNATURE_DATA.cutIn.trailLen : 16)) this.trail.shift();
+      SigFx.sparkle(this, b, 1 / 60);
     } else if (this.state === 'delivery' && this.del && this._delTint()) {
       // M19: a swing or spin delivery leaves a faint coloured trail
       const d = this._ballPos();
       if (this.trailKind !== 'del') { this.trail = []; this.trailKind = 'del'; }
-      if (d) { this.trail.push({ x: d.x, y: d.y, z: d.z }); if (this.trail.length > 12) this.trail.shift(); }
+      if (d) { this.trail.push({ x: d.x, y: d.y, z: d.z }); if (this.trail.length > (Sig.trail(this, true) ? SIGNATURE_DATA.cutIn.trailLen : 12)) this.trail.shift(); SigFx.sparkle(this, d, 1 / 60); }
     } else if (this.trail.length && this.state !== 'inplay') {
       this.trail.shift();
     }
   },
   _delTint() {
+    const sg = Sig.trail(this, true);
+    if (sg) return sg;                                            // M22: a signature ball
     const fam = this.del && this.del.family && typeof Bowling !== 'undefined' && Bowling.family(this.del.family);
     if (!fam) return null;
     const sp = BATTING_DATA.trail.special[this.del.type];
@@ -369,6 +376,8 @@ const PitchScene = {
   // The colour of a hit's trail: gold when perfect, the bat's rarity in a career (M19), else white.
   _hitTint() {
     const T0 = BATTING_DATA.trail;
+    const sg = Sig.trail(this, false);
+    if (sg) return sg;                                            // M22: a signature shot
     if (this.hit && this.hit.perfect) return T0.perfect;
     if (typeof CareerMatch !== 'undefined' && CareerMatch.on && CareerMatch.career && this.inn && this.inn.battingSide === 'player' && typeof Gear !== 'undefined') {
       const it = Gear.item(Gear.equipped(CareerMatch.career).bat), col = it && it.rarity !== 'common' ? Gear.rarity(it).colour : null;
@@ -664,7 +673,7 @@ const PitchScene = {
         const fade = Math.max(0.12, 0.45 - b.y * 0.02);
         Sprites.draw('ball_shadow', sp.x, sp.y, sp.s, { r: r * Math.max(0.5, 1 - b.y * 0.03), a: fade });
       }
-      if (bp) {
+      if (bp && !Sig.hidden(this)) {                               // (M22: the Shadow Ball vanishes for a moment)
         const r = Math.max(C.minBallPx, BATTING_DATA.physics.ballRadius * C.ballDrawScale * bp.s);
         ballItem = { id: 'ball', p: bp, opts: { r, golden: this.del.golden }, d: bp.d };
         items.push(ballItem);
@@ -950,14 +959,15 @@ const PitchScene = {
     const del = this.trailKind === 'del', gold = !del && this.hit && this.hit.perfect;
     const col = del ? this._delTint() : this._hitTint();
     if (!col) return;
-    const amax = del ? (this.del && BATTING_DATA.trail.special[this.del.type] ? BATTING_DATA.trail.specialAlpha : BATTING_DATA.trail.deliveryAlpha) : gold ? 0.9 : col === BATTING_DATA.trail.plain ? 0.6 : 0.8;
+    const sig = !!Sig.trail(this, del);                           // M22: a wider, brighter trail
+    const amax = sig ? SIGNATURE_DATA.cutIn.trailAlpha : del ? (this.del && BATTING_DATA.trail.special[this.del.type] ? BATTING_DATA.trail.specialAlpha : BATTING_DATA.trail.deliveryAlpha) : gold ? 0.9 : col === BATTING_DATA.trail.plain ? 0.6 : 0.8;
     let prev = null;
     for (let i = 0; i < this.trail.length; i++) {
       const t = this.trail[i];
       const p = View3D.project(t.x, t.y, t.z);
       if (p && prev) {
         const k = i / this.trail.length;
-        R.line(prev.x, prev.y, p.x, p.y, `rgba(${col},${k * amax})`, Math.max(2, (gold ? 14 : del ? 6 : 8) * k));
+        R.line(prev.x, prev.y, p.x, p.y, `rgba(${col},${k * amax})`, Math.max(2, (sig ? SIGNATURE_DATA.cutIn.trailWidth : gold ? 14 : del ? 6 : 8) * k));
       }
       prev = p;
     }

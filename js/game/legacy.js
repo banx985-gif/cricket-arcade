@@ -77,6 +77,7 @@ const Legacy = {
       loadout: { active: lo.active.slice(), passive: lo.passive.slice() },
       signatureTech: signature, signatureMastery: signature ? SkillTree.masteryLevel(c, signature) : null,
       tree: SkillTree.legacySnapshot(c),
+      sig: typeof CareerSig !== 'undefined' ? CareerSig.snapshot(c) : null,      // M22: their signature shot and ball, as they retired
       trophies: (c.trophies || []).slice(), captain: !!c.captain,
       legendCareer: (c.difficulty || []).length > 0 && c.difficulty.every((d) => d.difficulty === 'legend'),
       stageReached: Career.stage(c).n, club: c.club ? c.club.name : null, franchise: c.contract ? c.contract.franchise : null,
@@ -99,7 +100,8 @@ const Legacy = {
     return LEGACY_DATA.shop.map((x) => {
       const club = typeof MyXI !== 'undefined' ? MyXI.club(save) : null;
       const owned = x.repeat ? false : x.id === 'legends_arena' ? !!(club && club.stadiums.includes('legends_arena')) : !!(U.legacyShop && U.legacyShop[x.id]);
-      const reason = owned ? 'owned' : x.needs === 'myxi' && !club ? 'myxi' : (C.legacyMarks || 0) < (x.lm || 0) ? 'marks' : (C.mythicCore || 0) < (x.mc || 0) ? 'cores' : null;
+      const soon = x.id === 'legends_arena' && typeof Grounds !== 'undefined' && !Grounds.ready(x.id);     // M21
+      const reason = owned ? 'owned' : x.needs === 'myxi' && !club ? 'myxi' : soon ? 'soon' : (C.legacyMarks || 0) < (x.lm || 0) ? 'marks' : (C.mythicCore || 0) < (x.mc || 0) ? 'cores' : null;
       return { id: x.id, lm: x.lm || 0, mc: x.mc || 0, owned, ok: !reason, reason, repeat: !!x.repeat };
     });
   },

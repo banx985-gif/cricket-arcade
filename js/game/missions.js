@@ -273,6 +273,13 @@ const MissionMatch = {
   // The end: stars and rewards. Returns the result screen's data.
   finish(save) {
     const inn = Match.current(), f = Missions.facts(this.ctx, inn);
+    if (this.m.scenario) {
+      // a career scenario match (M22): judged like a mission, paid by the career (game/scenario.js)
+      const won = Missions.judge(this.m, f, inn, true) === 'won';
+      const out = { scenario: this.m.scenario, cleared: won, facts: f, score: inn.runs + '/' + inn.wickets + ' (' + inn.overs + ')' };
+      this.leave();
+      return out;
+    }
     if (this.m.tutorial) {
       // the tutorial: nothing recorded as a mission
       const won = this.m.goal.kind === 'lesson' ? TutorialCoach.complete() : Missions.judge(this.m, f, inn, true) === 'won';

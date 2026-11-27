@@ -195,7 +195,7 @@ const MissionHud = {
     ctx.font = 'bold 22px sans-serif';
     const w = Math.min(1100, ctx.measureText(text).width + 60);
     ctx.restore();
-    R.roundRect(cx - w / 2, y - 24, w, 48, 22, 'rgba(8,20,36,0.82)', Missions.cat(m.cat).colour, 3);
+    R.roundRect(cx - w / 2, y - 24, w, 48, 22, 'rgba(8,20,36,0.82)', (Missions.cat(m.cat) || { colour: '#ff9de1' }).colour, 3);
     R.text(text, cx, y, 22, '#ffffff', 'center', false);
   },
 };
