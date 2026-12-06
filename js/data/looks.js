@@ -36,6 +36,13 @@ const LOOKS_DATA = {
   },
   facial: ['facial_hair_01', 'facial_hair_02', 'facial_hair_03', 'facial_hair_04', 'beard_boxed', 'beard_full_long', 'beard_stubble', 'beard_trimmed'],
   facialChance: 0.35,
+  // M24: facial hair painted on the skin as dark shading (stubble): drawn as it is, never in the hair colour
+  // (a light hair colour over it made a coloured patch).
+  paintedFacial: ['beard_stubble'],
+  // M24 (phone speed): finished players kept ready to draw (game/kitlook.js). A player is made at the
+  // smallest of these heights (screen pixels) that fits, bigger ones at their own size; budgetPx = all kept
+  // pictures together (12 million pixels = about 48 MB).
+  cache: { tiers: [128, 256, 512], budgetPx: 12e6, buildsPerFrame: 2 },
   hairColours: ['black', 'black', 'black', 'brown', 'brown', 'auburn', 'blonde', 'grey'],
   // A covering hides the hair under it (hijab) or sits on top of it.
   coverHidesHair: ['cover_hijab'],

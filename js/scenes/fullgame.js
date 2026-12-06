@@ -87,6 +87,9 @@ const FullGameScene = {
         R.text(T('full.perk.' + k), cx - 600, y - 10, 30, '#ffffff', 'left');
         R.text(T('full.perk.' + k + '.sub'), cx - 600, y + 22, 20, '#b8c6d6', 'left', false);
       });
+      // M24: the cliffhanger at the end of the free part: Stage 3 and its first rival are waiting
+      const cl = this.reason === 'introEnd' && this.back && this.back.params && FullGame.cliffhanger(this.back.params.career);
+      if (cl) R.text(T(cl.rival ? 'full.cliff' : 'full.cliffNoRival', cl), cx, 742, 30, '#ffd23f', 'center', false);
       R.text(T('full.promise'), cx, 800, 22, '#9be7ff', 'center', false);
     }
     if (this.msg) R.text(T(this.msg.key), cx, 1050, 26, this.msg.bad ? '#ff9d7a' : '#d8e4f0', 'center', false);

@@ -30,7 +30,11 @@ const SOUND_DATA = {
     sfx_delivery_spin:  { bus: 'sfx', kind: 'sweep', from: 620, to: 780, a: 0.02, h: 0.05, r: 0.12, gain: 0.06, vary: 0.05, lp: 2400, type: 'sine' },
     sfx_stumps:         { bus: 'sfx', kind: 'clatter', freq: 700, a: 0.002, h: 0.02, r: 0.3, gain: 0.34, vary: 0.05, lp: 4200 },
     sfx_bails:          { bus: 'sfx', kind: 'tone', freq: 1450, type: 'triangle', a: 0.002, h: 0.01, r: 0.14, gain: 0.12, vary: 0.08, lp: 4800 },
-    sfx_appeal:         { bus: 'crowd', kind: 'crowd', freq: 1100, a: 0.05, h: 0.35, r: 0.5, gain: 0.26, vary: 0.05, lp: 3000 },
+    // M24: 'voices' = people made in code (no free recording fitted): see Sound._voicesKind
+    sfx_appeal:         { bus: 'crowd', kind: 'voices', voices: 5, f0: 210, detune: 0.07, spread: 0.07, high: 0, a: 0.03, h: 0.5, r: 0.3, gain: 0.34, vary: 0.04, lp: 4200,
+                          pitch: [[0, 0.85], [0.3, 1.02], [0.46, 1.0], [0.56, 1.2], [0.8, 1.08], [1, 0.8]],               // how-ZAT: up on the shout
+                          vowels: [[0, 'a'], [0.3, 'u'], [0.44, 'u'], [0.54, 'ae'], [1, 'ae']],
+                          noise: [[0, 0.06, 0.3, 'h'], [0.44, 0.09, 0.3, 'z'], [0.9, 0.04, 0.35, 't']], room: 0.22 },
     sfx_wicket_crowd:   { bus: 'crowd', kind: 'crowd', freq: 760, a: 0.06, h: 0.9, r: 1.5, gain: 0.40, vary: 0.05, lp: 2800 },
     // ---- M22: signature moves (placeholders; drop in <id>.mp3 to replace) ----
     sig_fire:    { bus: 'sfx', kind: 'sweep', from: 180, to: 1400, a: 0.02, h: 0.18, r: 0.5, gain: 0.3, vary: 0, lp: 3600, type: 'sawtooth' },
@@ -74,8 +78,12 @@ const SOUND_DATA = {
     crowd_cheer:    { bus: 'crowd', kind: 'crowd', freq: 900, a: 0.25, h: 0.6, r: 1.4, gain: 0.30, vary: 0.05, lp: 2600 },
     crowd_roar:     { bus: 'crowd', kind: 'crowd', freq: 800, a: 0.12, h: 1.1, r: 1.8, gain: 0.42, vary: 0.05, lp: 3000 },
     crowd_wicket:   { bus: 'crowd', kind: 'crowd', freq: 700, a: 0.08, h: 0.8, r: 1.4, gain: 0.36, vary: 0.05, lp: 2600 },
-    crowd_groan:    { bus: 'crowd', kind: 'crowd', freq: 420, a: 0.15, h: 0.3, r: 0.8, gain: 0.22, vary: 0.05, lp: 1200, sweepDown: true },
+    crowd_groan:    { bus: 'crowd', kind: 'voices', voices: 12, f0: 150, detune: 0.16, spread: 0.2, high: 0.4, a: 0.16, h: 0.5, r: 0.9, gain: 0.26, vary: 0.05, lp: 2400,
+                      pitch: [[0, 1.1], [0.2, 1.06], [1, 0.7]], vowels: [[0, 'o'], [0.55, 'o'], [1, 'u']], breath: 0.04, room: 0.32 },   // a falling 'ohhh'
   },
+
+  // M24: mouth shapes for the 'voices' sounds: the first three formants (Hz) of each vowel.
+  formants: { a: [730, 1090, 2440], ae: [660, 1720, 2410], o: [570, 840, 2410], u: [300, 870, 2240] },
 
   // Music: 8 tracks (plan 31). Placeholder = a soft generated loop per track:
   // bpm, root note (Hz), chord progression (semitones from the root), and a style.

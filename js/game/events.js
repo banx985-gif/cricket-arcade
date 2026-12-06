@@ -278,7 +278,7 @@ const CareerLife = {
       out.coachesUnlocked = Coaches.unlockForStage(save, Career.stage(c).n);
     } else if (c.phase === 'season') {
       if (this.captaincyDue(c, stageId)) { c.pendingEvent = { id: 'captaincy_offer' }; c.captainOffered = true; out.captaincyOffer = true; }
-      else if (!Events.chainDue(c, save)) Events.roll(c);
+      else if (!Events.chainDue(c, save) && (c.history || []).length >= (EVENT_DATA.minMatches || 0)) Events.roll(c);   // (M24: none in the first matches)
     }
     return out;
   },

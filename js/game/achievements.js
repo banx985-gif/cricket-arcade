@@ -306,13 +306,15 @@ const Records = {
 const AchievementToast = {
   update(dt) {
     const q = Achievements.toasts;
-    if (!q.length) return;
+    if (!q.length || this.held()) return;
     q[0].t += dt * (q.length > 2 ? 2.2 : 1);          // a backlog moves faster
     if (q[0].t > 3.2) q.shift();
   },
+  // M24: a banner waits while the Full Game screen is up (it covered that screen's title at the end of the free part)
+  held() { return typeof Scenes !== 'undefined' && Scenes.currentName === 'fullgame'; },
   draw(ctx) {
     const q = Achievements.toasts;
-    if (!q.length) return;
+    if (!q.length || this.held()) return;
     const a = Achievements.def(q[0].id), t = q[0].t, cx = CONFIG.LOGICAL_W / 2;
     const k = Math.min(1, t / 0.25, (3.2 - t) / 0.3), y = Display.safe.top + 20 - (1 - k) * 160;
     ctx.save(); ctx.globalAlpha = Math.max(0, Math.min(1, k));

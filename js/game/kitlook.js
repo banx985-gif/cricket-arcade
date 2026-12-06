@@ -100,6 +100,12 @@ const KitLook = {
     return (this._headsOk = true);
   },
 
+  // The tint for a look's facial hair: its hair colour, except painted stubble (dark shading, untinted).
+  facialTint(look) {
+    const P = typeof LOOKS_DATA !== 'undefined' && LOOKS_DATA.paintedFacial;
+    return P && P.includes(look.facial) ? null : look.hairColour;
+  },
+
   // ---- drawing
   _scr(w, h) {
     if (!this._scratch) { this._scratch = document.createElement('canvas'); this._scratch.width = 4; this._scratch.height = 4; }
@@ -109,16 +115,16 @@ const KitLook = {
   },
   // Lay `color` over the area where src (part sx..sx+sw of img) has alpha, using operation op.
   _tint(ctx, img, sx, sy, sw, sh, dx, dy, w, h, color, op, a) {
-    const W = Math.ceil(w), H = Math.ceil(h);
+    const r = this._res || 1, W = Math.ceil(w * r), H = Math.ceil(h * r);   // (M24: _res = pixels per unit while building a cached player)
     if (W < 1 || H < 1) return;
     const c = this._scr(W, H), g = c.getContext('2d');
     g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, W, H);
-    g.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
+    g.drawImage(img, sx, sy, sw, sh, 0, 0, W, H);
     g.globalCompositeOperation = 'source-in'; g.fillStyle = color; g.fillRect(0, 0, W, H);
     g.globalCompositeOperation = 'source-over';
     const was = ctx.globalAlpha;
     ctx.globalCompositeOperation = op || 'multiply'; if (a !== undefined) ctx.globalAlpha = was * a;
-    ctx.drawImage(c, 0, 0, w, h, dx, dy, w, h);
+    ctx.drawImage(c, 0, 0, W, H, dx, dy, w, h);
     ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = was;
   },
   // A rendered frame in kit colours with its own head. o: { scale, flip, alpha }. false = not loaded.
@@ -132,6 +138,56 @@ const KitLook = {
     ctx.translate(x, y);
     if (o.flip) ctx.scale(-1, 1);
     const dx = -w * A.anchorX, dy = -h * A.anchorY;
+    // (only a finished picture is kept: its colour mask and head pieces are in)
+    const whole = (!A.masks || Sprites.has('animm_' + act + ':' + frame)) && (!(A.ownHead && look) || this.headsReady());
+    const hit = this.cache.on && whole && typeof document !== 'undefined' && this._cached(ctx, act, frame, art, A, dx, dy, w, h, o, look, kit);
+    if (!hit) this._compose(ctx, act, frame, art, A, dx, dy, w, h, o, look, kit);
+    ctx.restore();
+    return true;
+  },
+  // M24 (phone speed): a player's finished picture (frame + kit and skin colours + crest + head) is made once
+  // per size tier and kept (most recently used first, within a pixel budget), so each frame costs one copy
+  // instead of the picture, three colour layers and up to six head layers. The Galaxy ran a bowling view at
+  // 6 FPS without it.
+  // After L.buildsPerFrame new pictures in one frame (a dozen at once, when the camera swings, was a hitch), a
+  // player that already has its picture at another size borrows that one for the frame. (Drawing the old way
+  // instead was far slower on the Galaxy.)
+  cache: { on: true, map: new Map(), alt: new Map(), px: 0, hits: 0, misses: 0, built: 0, fid: null },
+  _lookKey(look) { return look ? [look.rival, look.head, look.facial, look.hair, look.cover, look.skin, look.hairColour].join(',') : '-'; },
+  _cached(ctx, act, frame, art, A, dx, dy, w, h, o, look, kit) {
+    const C = this.cache, L = LOOKS_DATA.cache || { tiers: [128, 256, 512], budgetPx: 12e6 };
+    const t = ctx.getTransform(), devH = h * Math.hypot(t.c, t.d);
+    if (!(devH > 0)) return false;
+    const tier = L.tiers.find((x) => x >= devH) || Math.max(L.tiers[L.tiers.length - 1], art.img.height);   // (bigger than the top tier: the frame's own size)
+    const base = act + ':' + frame + ':' + (o.flip ? 1 : 0) + ':' + (kit ? kit.main + kit.trim + (kit.crest ? JSON.stringify(kit.crest) : '') : '-') + ':' + this._lookKey(look), key = tier + '@' + base;
+    const fid = typeof Main !== 'undefined' ? Main._lastT : null;
+    if (fid !== C.fid) { C.fid = fid; C.built = 0; }
+    let e = C.map.get(key);
+    if (e) { C.map.delete(key); C.map.set(key, e); C.hits++; }
+    else if (C.built >= (L.buildsPerFrame || 2) && (e = C.map.get(C.alt.get(base)))) {
+      // (the same picture at another size, for this frame)
+    } else {
+      C.built++;
+      // the box: the frame, plus the head (it can stick out over the top), in units of h
+      const hd = A.ownHead && A.head && A.head[frame] && look ? A.head[frame] : null;
+      let x0 = dx, y0 = dy, x1 = dx + w, y1 = dy + h;
+      if (hd && typeof ANIM_HEADS !== 'undefined' && ANIM_HEADS) { const r = ANIM_HEADS.ortho * (h / A.heightM) * 0.75, hx = dx + hd[0] * w, hy = dy + hd[1] * h; x0 = Math.min(x0, hx - r); y0 = Math.min(y0, hy - r); x1 = Math.max(x1, hx + r); y1 = Math.max(y1, hy + r); }
+      const res = tier / h, cw = Math.max(1, Math.ceil((x1 - x0) * res)), ch = Math.max(1, Math.ceil((y1 - y0) * res));
+      const c = document.createElement('canvas'); c.width = cw; c.height = ch;
+      const g = c.getContext('2d');
+      g.setTransform(res, 0, 0, res, -x0 * res, -y0 * res);
+      const was = this._res, rc = R.ctx; this._res = res; R.ctx = g;
+      try { this._compose(g, act, frame, art, A, dx, dy, w, h, o, look, kit); } finally { this._res = was; R.ctx = rc; }
+      e = { c, x0: x0 / h, y0: y0 / h, w: (x1 - x0) / h, h: (y1 - y0) / h, px: cw * ch };
+      C.map.set(key, e); C.alt.set(base, key); C.px += e.px; C.misses++;
+      for (const [k2, e2] of C.map) { if (C.px <= L.budgetPx || C.map.size <= 1) break; C.map.delete(k2); C.px -= e2.px; }
+    }
+    ctx.drawImage(e.c, e.x0 * h, e.y0 * h, e.w * h, e.h * h);
+    return true;
+  },
+  clearCache() { this.cache.map.clear(); this.cache.alt.clear(); this.cache.px = 0; },
+  // The frame, its colours, crest and head, drawn at dx, dy (w x h) on ctx (the screen or a cache canvas).
+  _compose(ctx, act, frame, art, A, dx, dy, w, h, o, look, kit) {
     ctx.drawImage(art.img, dx, dy, w, h);
     const m = Sprites.images['animm_' + act + ':' + frame];
     if (m && kit && look) {
@@ -149,8 +205,6 @@ const KitLook = {
       }
     }
     if (A.ownHead && A.head && A.head[frame] && look) this._head(ctx, look, A.head[frame], dx, dy, w, h, pxm);
-    ctx.restore();
-    return true;
   },
   _head(ctx, look, hd, dx, dy, w, h, pxm) {
     const H = ANIM_HEADS;
@@ -169,7 +223,7 @@ const KitLook = {
     if (look.rival) piece(look.rival);
     else {
       piece(look.head, { color: look.skin, op: 'multiply' });
-      piece(look.facial, look.hairColour);
+      piece(look.facial, this.facialTint(look));
       piece(look.hair, look.hairColour);
       piece(look.cover);
     }

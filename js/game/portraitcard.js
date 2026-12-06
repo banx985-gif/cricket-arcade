@@ -29,7 +29,7 @@ const PortraitCard = {
   load() {
     if (this._asked || typeof Sprites === 'undefined' || typeof ASSET_MANIFEST === 'undefined' || !ASSET_MANIFEST.groups.portraits) return;
     this._asked = true;
-    Sprites.loadGroup('portraits');
+    Sprites.loadGroup('portraits', { max: ASSET_MANIFEST.backgroundMax || 6 });
   },
 
   // Who this is: the same look and kit the player has on the pitch.
@@ -45,7 +45,7 @@ const PortraitCard = {
   // The head pieces of a look, bottom first: [id, tint]
   _pieces(look) {
     if (look.rival) return [[look.rival, null]];
-    return [[look.head, { color: look.skin, op: 'multiply' }], [look.facial, look.hairColour], [look.hair, look.hairColour], [look.cover, null]].filter((x) => x[0]);
+    return [[look.head, { color: look.skin, op: 'multiply' }], [look.facial, KitLook.facialTint(look)], [look.hair, look.hairColour], [look.cover, null]].filter((x) => x[0]);
   },
 
   // The finished card (bust in kit colours + head) on its own canvas, or null if a picture is missing.

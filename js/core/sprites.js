@@ -20,15 +20,17 @@ const Sprites = {
 
   // Start loading a group. Returns a promise that settles when all of it has.
   // Calling it again only retries pictures that failed last time.
-  loadGroup(name) {
+  // o.max (M24): at most this many pictures of the group loading at once (the big background groups, so a
+  // phone isn't decoding a thousand pictures in one go in the middle of a match).
+  loadGroup(name, o) {
     const group = (ASSET_MANIFEST.groups || {})[name] || {};
-    const list = [];
+    const list = [], max = o && o.max, slots = max ? this._slots(max) : null;
     for (const id of Object.keys(group)) {
       const e = group[id];
       if (!e || !e.src) continue;
       if (this.status[id] === 'ok' || this.status[id] === 'loading') { list.push(this._byId[id]); continue; }   // already here (or on its way)
       this.status[id] = 'loading';
-      const p = new Promise((done) => {
+      const p = (slots ? slots.wait() : Promise.resolve()).then(() => new Promise((done) => {
         const img = new Image();
         img.onload = () => { this.images[id] = Object.assign({ img }, e); this.status[id] = 'ok'; done(); };
         img.onerror = () => {
@@ -37,12 +39,18 @@ const Sprites = {
           done();
         };
         img.src = e.src;
-      });
+      })).finally(() => { if (slots) slots.free(); });
       this._byId[id] = p;
       this._pending.push(p);
       list.push(p);
     }
     return (this._groups[name] = Promise.all(list));
+  },
+
+  _slots(max) {
+    let busy = 0; const q = [];
+    return { wait: () => new Promise((go) => { if (busy < max) { busy++; go(); } else q.push(go); }),
+      free: () => { const nx = q.shift(); if (nx) nx(); else busy--; } };
   },
 
   // Resolves when every requested image has loaded or failed.

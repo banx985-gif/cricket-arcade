@@ -9,6 +9,7 @@
 
 const WelcomePanel = {
   buttons: new ButtonList(),
+  ask: false,             // M24: showing the "new or played before?" question
   layout(done) {
     const b = this.buttons, cx = CONFIG.LOGICAL_W / 2, st = () => Save.data.settings;
     b.clear();
@@ -24,7 +25,14 @@ const WelcomePanel = {
     b.add(() => T('welcome.haptics', { s: onOff(GameSettings.get('haptics')) }), L, 660, W, 96, () => { const v = !GameSettings.get('haptics'); Save.setSetting('haptics', v); if (v) Platform.haptic('strong'); }, { size: 26, color: '#e9eef5' });
     b.add(() => T('welcome.shake', { s: onOff(GameSettings.get('shake')) }), Rr, 660, W, 96, () => { Save.setSetting('shake', !GameSettings.get('shake')); }, { size: 26, color: '#e9eef5' });
     b.add('welcome.start', cx + 20, 820, 420, 120, () => { Tutorial.setStep(Save.data, 'create'); FirstSteps.begin(Save.data); Save.write(); done(); Scenes.go('careercreate', { slot: 1 }); }, { size: 44, color: '#9cff6a' });
-    b.add('welcome.skip', cx - 460, 850, 420, 96, () => { Tutorial.skip(Save.data); Save.write(); done(); }, { size: 26, color: '#e9eef5' });
+    // M24: SKIP first asks if you're new. New: the tutorial is skipped but things still open one at a time
+    // (the gentle order, FirstSteps). Played before: everything open at once.
+    b.add('welcome.skip', cx - 460, 850, 420, 96, () => { this.ask = true; this.layout(done); }, { size: 26, color: '#e9eef5' });
+    if (!this.ask) return;
+    b.clear();
+    b.add('welcome.ask.new', cx - 760, 560, 720, 130, () => { this.ask = false; FirstSteps.begin(Save.data); Tutorial.skip(Save.data); Save.write(); done(); }, { size: 34, color: '#9cff6a' });
+    b.add('welcome.ask.old', cx + 40, 560, 720, 130, () => { this.ask = false; Tutorial.skip(Save.data); Save.write(); done(); }, { size: 34, color: '#e9eef5' });
+    b.add('welcome.ask.back', cx - 210, 850, 420, 96, () => { this.ask = false; this.layout(done); }, { size: 26, color: '#e9eef5' });
   },
   draw(ctx) {
     const v = Display.viewRect(), cx = CONFIG.LOGICAL_W / 2;
@@ -35,6 +43,15 @@ const WelcomePanel = {
     R.text(T('welcome.title'), cx, 140, Math.min(60, Math.floor(60 * 1440 / ctx.measureText(T('welcome.title')).width)), '#ffffff');
     R.text(T('welcome.sub'), cx, 205, 26, '#d8e4f0', 'center', false);
     if (!Sprites.ui('tutorial_intro', cx - 440, 560, 760, 560)) R.panel(cx - 820, 280, 760, 560);
+    if (this.ask) {          // M24: new or played before?
+      R.panel(cx - 840, 270, 1680, 720, 'rgba(12,26,44,0.99)', '#ffd23f');
+      R.text(T('welcome.ask.title'), cx, 380, 50, '#ffffff');
+      R.text(T('welcome.ask.sub'), cx, 450, 28, '#d8e4f0', 'center', false);
+      this.buttons.draw();
+      R.text(T('welcome.ask.newHint'), cx - 400, 740, 22, '#c7d2de', 'center', false);
+      R.text(T('welcome.ask.oldHint'), cx + 400, 740, 22, '#c7d2de', 'center', false);
+      return;
+    }
     R.text(T('welcome.setup'), cx + 230, 390, 30, '#ffd23f');
     this.buttons.draw();
     R.text(T('welcome.skipHint'), cx - 250, 960, 18, '#8a96a3', 'center', false);

@@ -28,10 +28,21 @@ const FullGame = {
     if (typeof Scenes !== 'undefined') Scenes.go('fullgame', { reason: kind, back: back || { scene: 'title' } });
     return true;
   },
-  // The number of the stage a promoted career starts next.
+  // The number of the stage a promoted career starts next. (M24 fix: a promoted career has already
+  // moved on to its new stage (Career.promote), so that stage IS the next one. Asking for the stage
+  // after it locked a free player out of Stage 2.)
   nextStageN(c) {
-    const S = Career.stage(c), nx = CAREER_DATA.stages.find((x) => x.id === S.next);
+    const S = Career.stage(c);
+    if (c.phase === 'promoted') return S.n;
+    const nx = CAREER_DATA.stages.find((x) => x.id === S.next);
     return nx ? nx.n : S.n;
+  },
+  // M24: the cliffhanger at the end of the free part: the stage waiting and its first rival.
+  cliffhanger(c) {
+    const S = c && Career.stage(c);
+    if (!S) return null;
+    const rv = [].concat(S.rival || [])[0];
+    return { stage: T(S.nameKey).toUpperCase(), n: S.n, rival: rv ? T('rival.' + rv.id) : null };
   },
   // The one gentle prompt (plan: at most one, when the intro's end is reached):
   // a career promoted out of the last free stage. True once per account.

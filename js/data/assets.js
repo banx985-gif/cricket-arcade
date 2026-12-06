@@ -755,3 +755,6 @@ if (typeof PORTRAIT_DATA !== 'undefined' && PORTRAIT_DATA) {
   }
   for (const [id, p] of Object.entries(PORTRAIT_DATA.heads.parts)) g['portrait_head_' + id] = { src: p.file, fixed: true };
 }
+// M24 (phone speed): the big background groups (the action frames, head pieces and portrait cards) load
+// this many pictures at a time, not all at once (scenes/boot.js, game/portraitcard.js).
+ASSET_MANIFEST.backgroundMax = 6;

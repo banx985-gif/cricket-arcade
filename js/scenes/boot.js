@@ -14,7 +14,7 @@ const BootScene = {
     // M14: only the home screen's art at start-up. Once it's in, the match art follows in
     // the background (every other screen's art loads when that screen first opens).
     const home = Sprites.loadGroup('home');
-    home.then(() => { this._artIn = true; Sprites.loadGroup('match-common').then(() => Sprites.loadGroup('match-anims')).then(() => { if (typeof PortraitCard !== 'undefined') PortraitCard.load(); }); });   // (M22: then the portrait cards)
+    home.then(() => { this._artIn = true; Sprites.loadGroup('match-common').then(() => Sprites.loadGroup('match-anims', { max: ASSET_MANIFEST.backgroundMax || 6 })).then(() => { if (typeof PortraitCard !== 'undefined') PortraitCard.load(); }); });   // (M22: then the portrait cards)
     setTimeout(() => { this._artIn = true; }, 6000);     // slow connection: don't hold the home screen back
     Grounds.init();                                      // M21: which grounds have their art
     Store.open()

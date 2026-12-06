@@ -170,6 +170,62 @@ const Sound = {
     return src;
   },
 
+  // M24: people's voices (the fielders' "Howzat!", the crowd's "ohhh"), made in code because no free
+  // recording fitted. def.voices voices (buzzy saw waves round def.f0, each a little off in pitch and
+  // start: def.detune, def.spread; def.high = the share an octave up) follow def.pitch ([[0..1 of the
+  // sound, x pitch]]) through one shared set of mouth shapes (def.vowels: [[0..1, vowel]] -> formant
+  // filters), plus breath / consonants (def.noise: [[at 0..1, seconds, level, 'h' | 'z' | 't']]) and
+  // def.breath (a breathy layer under the whole thing), then a little room echo (def.room).
+  _voicesKind(def, t, pitch, gain, dur, lp) {
+    const ctx = this.ctx, F = SOUND_DATA.formants, at = (frac) => t + frac * dur;
+    const src = ctx.createGain(); src.gain.value = 1 / Math.sqrt(def.voices);
+    const n = def.voices;
+    for (let i = 0; i < n; i++) {
+      const off = this._rand() * (def.spread || 0), up = i < Math.round(n * (def.high || 0)) ? 1.85 : 1;
+      const k = pitch * up * (1 + (this._rand() * 2 - 1) * (def.detune || 0));
+      const o = ctx.createOscillator(); o.type = 'sawtooth';
+      for (const [fr, m] of def.pitch) o.frequency[fr ? 'linearRampToValueAtTime' : 'setValueAtTime'](def.f0 * k * m, at(fr) + off);
+      const vib = ctx.createOscillator(), vg = ctx.createGain();       // a little wobble (a real voice is never steady)
+      vib.frequency.value = 4.5 + this._rand() * 2; vg.gain.value = def.f0 * k * 0.018;
+      vib.connect(vg); vg.connect(o.frequency);
+      const g = ctx.createGain(), lv = 0.6 + this._rand() * 0.4;
+      g.gain.setValueAtTime(0, t); g.gain.setValueAtTime(0, t + off); g.gain.linearRampToValueAtTime(lv, t + off + Math.max(0.02, def.a || 0));
+      o.connect(g); g.connect(src);
+      o.start(t); vib.start(t); o.stop(t + dur + 0.6); vib.stop(t + dur + 0.6);
+    }
+    // the mouth shape: three formant filters side by side, gliding from vowel to vowel
+    const out = ctx.createGain();
+    [[0, 1, 7], [1, 0.55, 9], [2, 0.3, 11]].forEach(([fi, lvl, q]) => {
+      const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = q;
+      def.vowels.forEach(([fr, v], j) => bp.frequency[j ? 'linearRampToValueAtTime' : 'setValueAtTime'](F[v][fi] * (def.formantShift || 1), at(fr)));
+      const g = ctx.createGain(); g.gain.value = lvl * 3;
+      src.connect(bp); bp.connect(g); g.connect(out);
+    });
+    // breath and consonants (h, the buzzy z, the t at the end)
+    const hiss = (start, len, lvl, kind) => {
+      const nz = this._noise(len + 0.05), f = ctx.createBiquadFilter(), g = ctx.createGain();
+      f.type = kind === 'h' ? 'bandpass' : 'highpass'; f.frequency.value = kind === 'h' ? 1600 : kind === 'z' ? 3800 : 2800; f.Q.value = 0.6;
+      g.gain.setValueAtTime(0, start); g.gain.linearRampToValueAtTime(lvl, start + Math.min(0.02, len / 3)); g.gain.linearRampToValueAtTime(0, start + len);
+      nz.connect(f); f.connect(g); g.connect(out); nz.start(start);
+    };
+    for (const [fr, len, lvl, kind] of def.noise || []) hiss(at(fr), len, lvl, kind);
+    if (def.breath) hiss(t, dur, def.breath, 'h');
+    const tone = this._shaped(t, dur, lp);
+    out.connect(tone);
+    const env = this._env(tone, t, def.a, def.h, def.r, gain);
+    if (def.room) {                                   // the room: a short echo tail made once
+      if (!this._roomIR) {
+        const L = Math.floor(ctx.sampleRate * 0.9), b = ctx.createBuffer(2, L, ctx.sampleRate);
+        for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < L; i++) d[i] = (this._rand() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.19)); }
+        this._roomIR = b;
+      }
+      const cv = ctx.createConvolver(), wet = ctx.createGain();
+      cv.buffer = this._roomIR; wet.gain.value = def.room;
+      env.connect(cv); cv.connect(wet); wet.connect(this._out || this.bus.sfx);
+      setTimeout(() => { try { cv.disconnect(); wet.disconnect(); } catch (e) { /* gone */ } }, (dur + 1.6) * 1000);
+    }
+  },
+
   _shaped(t, dur, cutoff) {
     const f = this.ctx.createBiquadFilter();
     f.type = 'lowpass';
@@ -283,6 +339,8 @@ const Sound = {
         this._env(f, t, def.a, def.h, def.r, gain * g);
         n.start(t);
       }
+    } else if (def.kind === 'voices') {
+      this._voicesKind(def, t, pitch, gain, dur, lp);
     } else if (def.kind === 'clatter') {
       // Stumps: a few quick woody knocks.
       [0, 0.035, 0.075].forEach((off, i) => {

@@ -13,6 +13,9 @@ const EVENT_DATA = {
   version: 1,
   // After a match (not a promotion), the chance a short event appears on Career Home.
   chance: 0.5,
+  // M24 (first 30 minutes): no random event until this many career matches are played (so the first can
+  // come after career match 3). Coach lessons and offers you earned still come when due.
+  minMatches: 3,
   events: [
     { id: 'coach_advice',     portrait: 'coach', minStage: 1,
       choices: [{ id: 'extra', fx: { stat: { key: 'best', n: 1 }, energy: -10 } }, { id: 'easy', fx: { energy: 10 } }] },
